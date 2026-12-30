@@ -29,7 +29,7 @@ Initialization order matters — modules load sequentially at mission start:
 dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 → persistence → unitPersistence → commander → CTLD & Menus (refactored)
 → cfxBaseEnforcer → bankPenalties → loadzoneMarks → spawn-GC
-→ mist → EWRS → AutoRestart
+→ mist → EWRS
 ```
 
 | Module | Role |
@@ -50,7 +50,6 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |
 | `mist_4_5_128.lua` | MIST framework (required by EWRS) |
 | `EWRS_v11.8.6.lua` | Early Warning Radar System — requires MIST |
-| `AutoRestart.lua` | Saves persistence and both CTLD instances, then restarts the mission at 5 hours |
 | `Moose_ (2).lua` | Third-party Moose framework (March 2026 build) |
 
 ## Key Conventions
