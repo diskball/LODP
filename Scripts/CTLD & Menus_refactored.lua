@@ -234,6 +234,9 @@ local my_ctld2 = configureCTLD(coalition.side.BLUE, "B_Cargo")
 my_ctld:__Load(10)
 my_ctld2:__Load(10)
 
+-- Global so AutoRestart.lua can save both instances just before a restart.
+LODP_CTLD = { red = my_ctld, blue = my_ctld2 }
+
 -- ==================
 -- MENUS AND BALANCE
 -- ==================

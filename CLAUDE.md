@@ -50,7 +50,7 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |
 | `mist_4_5_128.lua` | MIST framework (required by EWRS) |
 | `EWRS_v11.8.6.lua` | Early Warning Radar System — requires MIST |
-| `AutoRestart.lua` | Schedules server restart via `MISSION_RESTART` flag at 5 hours |
+| `AutoRestart.lua` | Saves persistence and both CTLD instances, then restarts the mission at 5 hours |
 | `Moose_ (2).lua` | Third-party Moose framework (March 2026 build) |
 
 ## Key Conventions
