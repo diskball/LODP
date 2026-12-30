@@ -303,7 +303,7 @@ local function load_warehouses(main, backup)
     world_with()
     M.useFakeFiles()
     M.dirs["SG\\Missions"] = true
-    M.files["SG\\Missions\\SimpleWarehouse.lua"] = 1
+    M.files["SG\\Missions\\Test Mission_SimpleWarehouse.lua"] = 1
     local stock = {}
     for _, ab in ipairs(world.getAirbases()) do
         local name = ab:getName(); stock[name] = 100
@@ -318,7 +318,7 @@ local function load_warehouses(main, backup)
         if not save then error("unfinished file") end
         SWS.SimpleWarehouse, SWS.complete = save, true
     end
-    M.load("sws")
+    M.load("dcsCommon", "sws")
     return stock
 end
 local function base(n) return { liquids = {}, aircraft = {}, weapon = { bomb = n } } end
@@ -334,7 +334,7 @@ test("a sunk ship does not stop warehouse saves", function()
     load_warehouses({ Front = base(7), Home = base(8) })
     M.sunk = "Home"
     M.run(200)
-    local writes = M.files["SG\\Missions\\SimpleWarehouse.lua"]
+    local writes = M.files["SG\\Missions\\Test Mission_SimpleWarehouse.lua"]
     if writes < 4 then error("only " .. writes .. " writes") end
 end)
 
