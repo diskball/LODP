@@ -21,6 +21,10 @@ Canonical script sources live in `Scripts/`. The miz archive under `Miz files/` 
 
 > The `mission` file inside the archive is the raw DCS Mission Editor data structure and should be edited via the DCS Mission Editor GUI, not by hand.
 
+## Tests
+
+`lua5.1 tests/run.lua` runs the fee, MOB defence and CTLD save scripts against a small stand-in for DCS. It catches logic errors only. Test in DCS as well.
+
 ## Architecture
 
 Initialization order matters — modules load sequentially at mission start:
@@ -29,7 +33,7 @@ Initialization order matters — modules load sequentially at mission start:
 dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 → persistence → unitPersistence → commander → CTLD & Menus (refactored)
 → cfxBaseEnforcer → bankPenalties → armamentCost → mobDefences
-→ loadzoneMarks → spawn-GC → mist → EWRS → AutoRestart
+→ loadzoneMarks → spawn-GC → mist → EWRS
 ```
 
 | Module | Role |
@@ -52,7 +56,6 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |
 | `mist_4_5_128.lua` | MIST framework (required by EWRS) |
 | `EWRS_v11.8.6.lua` | Early Warning Radar System — requires MIST |
-| `AutoRestart.lua` | Schedules server restart via `MISSION_RESTART` flag at 5 hours |
 | `Moose_ (2).lua` | Third-party Moose framework (March 2026 build) |
 
 ## Key Conventions

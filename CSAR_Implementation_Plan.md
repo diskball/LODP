@@ -53,7 +53,7 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 → [+] autoCSAR
 → [+] csarFX             ← optional, omit for unconflicted SAR
 → CTLD & Menus → cfxBaseEnforcer → bankPenalties → loadzoneMarks → spawn-GC
-→ mist → EWRS → AutoRestart
+→ mist → EWRS
 ```
 
 > **Rule:** csarManager must load before autoCSAR, csarFX, and limitedAirframes (if ever added).

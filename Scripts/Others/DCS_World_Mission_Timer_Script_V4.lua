@@ -47,10 +47,6 @@ local missionEndMessage         = "=== Mission ended. The winner will be announc
 local missionEndMessageDuration = 55
 local missionEndSoundFile       = "taps.ogg"
 
-local restartFlagName      = "simpleMissionRestart"
-local restartFlagDelay     = 60
-local restartFlagStayActive = true
-
 local enableF10Menu    = true
 local f10MenuName      = "Check Remaining Time"
 local f10MenuSubmenu   = nil
@@ -272,10 +268,6 @@ local function checkWarnings()
             trigger.action.setUserFlag(missionEndFlagName, 1)
             trigger.action.outText(missionEndMessage, missionEndMessageDuration)
             playSound(missionEndSoundFile)
-
-            safeSchedule(function()
-                trigger.action.setUserFlag(restartFlagName, 1)
-            end, restartFlagDelay)
 
             return  -- Stop the loop
         else

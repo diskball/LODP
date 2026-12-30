@@ -1,1 +1,5 @@
 Miz files/
+
+# Server logs do not belong in the repo
+logs.txt
+*.log

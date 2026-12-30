@@ -42,7 +42,7 @@ Scripts load in this order at mission start:
 dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 → persistence → unitPersistence → commander → CTLD & Menus (refactored)
 → cfxBaseEnforcer → bankPenalties → armamentCost → mobDefences
-→ loadzoneMarks → spawn-GC → mist → EWRS → AutoRestart
+→ loadzoneMarks → spawn-GC → mist → EWRS
 ```
 
 ### Module Reference
@@ -69,7 +69,6 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `cfxScoreTable.lua` | CTLD & Menus | Score table display helpers |
 | `mist_4_5_128.lua` | MIST | MIST framework (required by EWRS) |
 | `EWRS_v11.8.6.lua` | Others | Early Warning Radar System |
-| `AutoRestart.lua` | Others | Schedules server restart at 5 hours |
 | `Moose_ (2).lua` | Moose | Third-party Moose framework (March 2026) |
 
 ## Key Features
