@@ -244,7 +244,7 @@ end)
 -- ---- restarts and event order -------------------------------------------------------------
 -- Saves with one set of scripts, then hands the save to a fresh load of the same scripts.
 local BEFORE = { "dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified" }
-local AFTER = { "dcsCommon", "cfxZones", "cfxMX", "bank", "cfxOwnedZones_modified", "persistence" }
+local AFTER = { "dcsCommon", "cfxZones", "cfxMX", "cfxOwnedZones_modified", "bank", "income", "persistence" } -- as in LODP_DML_2_0_Bubble
 local function restart(files)
     M.useFakeFiles()
     M.dirs["SG\\Missions"] = true
