@@ -752,6 +752,16 @@ end
 
 local armamentCostEventHandler = {}
 
+-- Takeoffs are charged a second later. A bounce, or a repeated takeoff event,
+-- changes this count, and then the older charge is dropped.
+local flightEvents = {}
+local function countFlightEvent(unit)
+    local ok, name = pcall(unit.getName, unit)
+    if not ok or not name then return nil end
+    flightEvents[name] = (flightEvents[name] or 0) + 1
+    return name, flightEvents[name]
+end
+
 function armamentCostEventHandler:onEvent(event)
     local unit = event.initiator
     if not unit then return end
@@ -765,13 +775,16 @@ function armamentCostEventHandler:onEvent(event)
         end, {}, timer.getTime() + 0.5)
 
     elseif id == world.event.S_EVENT_TAKEOFF then
+        local name, count = countFlightEvent(unit)
         timer.scheduleFunction(function()
+            if name and flightEvents[name] ~= count then return end
             if unit and Unit.isExist and Unit.isExist(unit) then
                 armamentCost.onTakeoff(unit)
             end
         end, {}, timer.getTime() + 1.0)
 
     elseif id == world.event.S_EVENT_LAND then
+        countFlightEvent(unit)
         armamentCost.onLand(unit)
 
     elseif id == world.event.S_EVENT_DEAD

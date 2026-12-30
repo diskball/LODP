@@ -86,6 +86,7 @@ cfxOwnedZones.hasAllBlue = false -- track if blue has all zones
 cfxOwnedZones.hasAllRed = false -- track if red has all zones
 cfxOwnedZones.blueVictoryTimer = nil -- timer for blue victory countdown
 cfxOwnedZones.redVictoryTimer = nil -- timer for red victory countdown
+cfxOwnedZones.restoreHold = 30 -- seconds after a restore in which zones keep their saved owner
 cfxOwnedZones.victoryCountdown = 300 -- seconds (5 minutes default) 
 
 -- *** EXTENTDS ZONES *** --
@@ -540,6 +541,7 @@ function cfxOwnedZones.update()
 	-- in group, and if inside, count the entire group as inside 
 	-- new. unit counting update 
 	cfxOwnedZones.updateSchedule = timer.scheduleFunction(cfxOwnedZones.update, {}, timer.getTime() + 1/cfxOwnedZones.ups)
+	if cfxOwnedZones.holdUntil and timer.getTime() < cfxOwnedZones.holdUntil then return end 
 	-- iterate all groups and their units to count how many 
 	-- units are in each zone, also count how many zones each side has
 	local totalZoneNum = 0
@@ -1055,6 +1057,9 @@ function cfxOwnedZones.loadData()
 	local allZoneData = theData.zoneData 
 	local now = timer.getTime()
 	local delay = now + 0.5
+	-- Garrisons return after 1 second and CTLD units after 10. Until they are
+	-- back, an update would see empty zones and turn them neutral.
+	cfxOwnedZones.holdUntil = now + cfxOwnedZones.restoreHold
 
 	for zName, zData in pairs(allZoneData) do 
 		-- access zone 
@@ -1137,6 +1142,7 @@ function cfxOwnedZones.readConfigZone(theZone)
 	if theZone:hasProperty("totalZones#") then 
 		cfxOwnedZones.totalOwnedZones = theZone:getStringFromZoneProperty("totalZones#", "*<cfxnone>")
 	end
+	cfxOwnedZones.restoreHold = theZone:getNumberFromZoneProperty("restoreHold", cfxOwnedZones.restoreHold)
 	-- numKeep, numCap, fastEval, easyContest
 	cfxOwnedZones.numCap = theZone:getNumberFromZoneProperty("numCap", 3) -- minimal number of units required to cap zone (increased to 3 to prevent accidental single-unit captures)
 	cfxOwnedZones.numKeep = theZone:getNumberFromZoneProperty("numKeep", 1) -- minimum units needed to keep an already-owned zone

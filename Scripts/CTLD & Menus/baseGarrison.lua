@@ -162,7 +162,9 @@ function baseGarrison.start()
         end
     end
 
-    missionCommands.addCommand("Save Mission", nil, persistence.doSaveMission)
+    if persistence then
+        missionCommands.addCommand("Save Mission", nil, persistence.doSaveMission)
+    end
 
     env.info("baseGarrison v" .. baseGarrison.version .. " started. radius=" ..
              baseGarrison.spawnRadius .. " red='" .. baseGarrison.redTemplate ..

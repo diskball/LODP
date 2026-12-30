@@ -221,8 +221,16 @@ function M.useFakeFiles()
             M.files[p] = (M.files[p] or 0) + 1
             return { write = function() end, close = function() end }
         end
-        return nil
+        if not M.files[p] then return nil end
+        return { read = function() return "{}" end, close = function() end }
     end
+end
+--- Start the mission again: the files stay, everything else goes.
+function M.reset()
+    M.now, M.handlers, queue, flags = 0, {}, {}, {}
+    units, groups = {}, {}
+    for i = #airbases, 1, -1 do airbases[i] = nil end
+    persistence, bank, cfxOwnedZones = nil, nil, nil
 end
 
 function M.load(...)

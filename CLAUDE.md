@@ -30,10 +30,10 @@ Canonical script sources live in `Scripts/`. The miz archive under `Miz files/` 
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
-→ persistence → unitPersistence → commander → CTLD & Menus (refactored)
-→ cfxBaseEnforcer → bankPenalties → armamentCost → mobDefences
-→ loadzoneMarks → spawn-GC → mist → EWRS
+dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+→ unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
+→ mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
+→ CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
 ```
 
 | Module | Role |
@@ -96,6 +96,12 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - Both RED and BLUE units present → **contested** (yellow)
 - Only one side present → that coalition owns it
 - Neither present → **neutral**
+
+## Timing at mission start
+
+- `persistence` must load before every script that saves, except `bank` and `cfxOwnedZones`, which it signs up itself.
+- Loaded save data is dropped after 60 seconds (`validFor` in `persistenceConfig`).
+- After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
 
 ## Known DCS Quirks
 

@@ -241,6 +241,103 @@ test("armamentCost works when it loads before cfxPlayerScore", function()
     eq(score(), 600, "score after takeoff")
 end)
 
+-- ---- restarts and event order -------------------------------------------------------------
+-- Saves with one set of scripts, then hands the save to a fresh load of the same scripts.
+local BEFORE = { "dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified" }
+local AFTER = { "dcsCommon", "cfxZones", "cfxMX", "bank", "cfxOwnedZones_modified", "persistence" }
+local function restart(files)
+    M.useFakeFiles()
+    M.dirs["SG\\Missions"] = true
+    local saved
+    net.lua2json = function(t) saved = t; return "{}" end
+    net.json2lua = function() return saved end
+    world_with()
+    M.load(unpack(files))
+    M.run(2)
+    bank.acts.red = 4321
+    cfxOwnedZones.getOwnedZoneByName("Front").owner = 1
+    persistence.doSaveMission()
+    M.reset()
+    world_with()
+    M.load(unpack(files))
+end
+for _, name in ipairs({ "before", "after" }) do
+    local files = name == "before" and BEFORE or AFTER
+    test("a restart restores money and zones when persistence loads " .. name .. " them", function()
+        restart(files)
+        eq(bank.acts.red, 4321, "red funds")
+        eq(cfxOwnedZones.getOwnedZoneByName("Front").owner, 1, "owner of Front")
+    end)
+end
+test("a restored zone waits for the units that hold it", function()
+    restart(BEFORE)
+    local front, changes = cfxOwnedZones.getOwnedZoneByName("Front"), 0
+    cfxOwnedZones.addCallBack(function() changes = changes + 1 end)
+    M.run(10) -- CTLD puts its saved units back about ten seconds in
+    M.addGroup({ name = "ctld", side = 1, x = MOB[1], z = MOB[2], count = 2 })
+    M.run(60)
+    eq(front.owner, 1, "owner"); eq(changes, 0, "ownership changes")
+end)
+test("a bounce on landing does not cost the aircraft fee", function()
+    load_score_scripts()
+    local u = spawn("F-16C_50", MOB)
+    takeoff(u)
+    M.event("S_EVENT_LAND", u); M.run(0.3)
+    M.event("S_EVENT_TAKEOFF", u); M.run(0.4)
+    M.event("S_EVENT_LAND", u); M.run(12)
+    eq(score(), 1000, "score")
+end)
+test("two takeoff events in a row charge once", function()
+    load_score_scripts()
+    local u = spawn("F-16C_50", MOB)
+    M.event("S_EVENT_TAKEOFF", u); M.run(0.2); takeoff(u)
+    eq(score(), 600, "score")
+end)
+test("baseGarrison loads without persistence", function()
+    world_with()
+    M.load("dcsCommon", "cfxZones", "cfxOwnedZones_modified", "baseGarrison")
+end)
+
+-- ---- warehouses ------------------------------------------------------------------------------
+local function load_warehouses(main, backup)
+    world_with()
+    M.useFakeFiles()
+    M.dirs["SG\\Missions"] = true
+    M.files["SG\\Missions\\SimpleWarehouse.lua"] = 1
+    local stock = {}
+    for _, ab in ipairs(world.getAirbases()) do
+        local name = ab:getName(); stock[name] = 100
+        ab.getWarehouse = function()
+            if M.sunk == name then error("no such object") end
+            return { getInventory = function() return { liquids = {}, aircraft = {}, weapon = { bomb = stock[name] } } end,
+                     setItem = function(_, _, n) stock[name] = n end, setLiquidAmount = function() end }
+        end
+    end
+    dofile = function(p)
+        local save = p:find("bak") and backup or main
+        if not save then error("unfinished file") end
+        SWS.SimpleWarehouse, SWS.complete = save, true
+    end
+    M.load("sws")
+    return stock
+end
+local function base(n) return { liquids = {}, aircraft = {}, weapon = { bomb = n } } end
+test("a new airbase does not stop the other warehouses from loading", function()
+    local stock = load_warehouses({ Front = base(7) })
+    eq(stock.Front, 7, "Front"); eq(stock.Home, 100, "Home")
+end)
+test("a half-written warehouse file falls back to the copy", function()
+    local stock = load_warehouses(nil, { Front = base(7), Home = base(8) })
+    eq(stock.Front, 7, "Front"); eq(stock.Home, 8, "Home")
+end)
+test("a sunk ship does not stop warehouse saves", function()
+    load_warehouses({ Front = base(7), Home = base(8) })
+    M.sunk = "Home"
+    M.run(200)
+    local writes = M.files["SG\\Missions\\SimpleWarehouse.lua"]
+    if writes < 4 then error("only " .. writes .. " writes") end
+end)
+
 -- ---- runner ----------------------------------------------------------------------------------
 if arg[1] then
     M = dofile("tests/mock_dcs.lua")
