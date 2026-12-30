@@ -5,7 +5,7 @@ a MOB is captured by a coalition.
 
 REQUIREMENTS:
 - dcsCommon, cfxZones, cfxOwnedZones must be loaded first
-- Moose must be loaded first
+- Moose must be loaded at mission start too, before or after this script
 - Two late-activation template groups must exist in the mission editor:
     "BLUE_MOB_DEFENCES"
     "RED_MOB_DEFENCES"
@@ -33,14 +33,15 @@ BEHAVIOUR:
 --]]
 
 mobDefences = {}
-mobDefences.version = "1.1.0"
+mobDefences.version = "1.2.0"
 mobDefences.requiredLibs = { "dcsCommon", "cfxZones", "cfxOwnedZones" }
 
 mobDefences.blueTemplate = "BLUE_MOB_DEFENCES"
 mobDefences.redTemplate  = "RED_MOB_DEFENCES"
 mobDefences.zonePrefix   = "MOB_DEFENCES_"
 
--- { [mobZoneName] = groupAlias or nil } -- the MOOSE alias we last spawned
+-- { [mobZoneName] = MOOSE GROUP or nil } -- the group we last spawned. Keep the object:
+-- Moose adds "#001" to the alias, so a lookup by alias finds nothing.
 mobDefences.activeGroups = {}
 -- { [mobZoneName] = 1|2 } -- the coalition we currently have defences for
 mobDefences.activeOwner = {}
@@ -84,11 +85,9 @@ end
 -- Destroy the current defence group at a MOB (if any)
 -- -----------------------------------------------------------------------
 function mobDefences.destroyGroup(mobName)
-    local alias = mobDefences.activeGroups[mobName]
+    local grp = mobDefences.activeGroups[mobName]
     mobDefences.activeGroups[mobName] = nil
     mobDefences.activeOwner[mobName] = nil
-    if not alias then return end
-    local grp = GROUP:FindByName(alias)
     if grp and grp:IsAlive() then
         grp:Destroy()
     end
@@ -117,13 +116,14 @@ function mobDefences.spawnFor(mobName, owner)
     local safeName = mobName:gsub("[%s%-]+", "_")
     local alias = template .. "_" .. safeName .. "_" .. tostring(math.random(10000, 99999))
 
+    local grp
     local ok, err = pcall(function()
         local sp = SPAWN:NewWithAlias(template, alias)
-        sp:SpawnFromVec2({ x = pos.x, y = pos.z })
+        grp = sp:SpawnFromVec2({ x = pos.x, y = pos.z })
     end)
 
-    if ok then
-        mobDefences.activeGroups[mobName] = alias
+    if ok and grp then
+        mobDefences.activeGroups[mobName] = grp
         mobDefences.activeOwner[mobName] = owner
         env.info("mobDefences: spawned '" .. alias .. "' at '" .. chosenName .. "' for MOB " .. mobName)
     else
@@ -147,8 +147,7 @@ function mobDefences.onZoneConquered(aZone, newOwner, lastOwner)
     local mobName = aZone.name
     -- Already holding defences for this coalition and they are alive? Nothing to do.
     if mobDefences.activeOwner[mobName] == newOwner then
-        local alias = mobDefences.activeGroups[mobName]
-        local grp = alias and GROUP:FindByName(alias)
+        local grp = mobDefences.activeGroups[mobName]
         if grp and grp:IsAlive() then return end
     end
 
@@ -172,22 +171,31 @@ function mobDefences.init()
     -- Register for zone ownership changes
     cfxOwnedZones.addCallBack(mobDefences.onZoneConquered)
 
-    -- Spawn initial defences using each MOB's CONFIGURED owner, captured now
-    -- (cfxOwnedZones.update() has not run yet, so mobZone.owner is still the
-    -- starting/persisted owner). Spawning synchronously here means the units
-    -- exist before the first update tick, so the MOB is never flipped neutral.
-    local spawned = 0
+    -- Capture each MOB's CONFIGURED (or persisted) owner now, before the first
+    -- cfxOwnedZones.update() can flip an empty MOB to neutral.
+    local owners = {}
     for _, mobZone in pairs(cfxOwnedZones.mobZones) do
-        local owner = mobZone.owner
-        if owner == 1 or owner == 2 then
-            mobDefences.spawnFor(mobZone.name, owner)
-            if mobDefences.activeGroups[mobZone.name] then spawned = spawned + 1 end
-        end
+        owners[mobZone.name] = mobZone.owner
     end
 
-    trigger.action.outText("+++mobDef: MOB Defences v" .. mobDefences.version
-        .. " started - " .. mobCount .. " MOBs, defence zones for " .. zonesFound
-        .. ", initial groups spawned: " .. spawned, 30)
+    local function spawnInitial()
+        local spawned = 0
+        for mobName, owner in pairs(owners) do
+            mobDefences.spawnFor(mobName, owner)
+            if mobDefences.activeGroups[mobName] then spawned = spawned + 1 end
+        end
+        trigger.action.outText("+++mobDef: MOB Defences v" .. mobDefences.version
+            .. " started - " .. mobCount .. " MOBs, defence zones for " .. zonesFound
+            .. ", initial groups spawned: " .. spawned, 30)
+    end
+
+    if SPAWN then
+        spawnInitial()
+    else
+        -- Moose loads later in the same mission start. Spawn right after that, and
+        -- still before the first ownership update one second in.
+        timer.scheduleFunction(spawnInitial, {}, timer.getTime() + 0.1)
+    end
     return true
 end
 

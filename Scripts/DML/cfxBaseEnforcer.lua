@@ -42,7 +42,7 @@
 --]]
 
 cfxBaseEnforcer = {}
-cfxBaseEnforcer.version        = "1.1.0"
+cfxBaseEnforcer.version        = "1.1.1"
 cfxBaseEnforcer.blockNeutral   = true
 cfxBaseEnforcer.blockContested = false
 cfxBaseEnforcer.searchRadius   = 3000   -- metres
@@ -248,6 +248,8 @@ end
 --- they are warned and a delayed kick is scheduled.
 local function applySpawnFee(unit, zone)
     if not cfxBaseEnforcer.enableSpawnCharge then return end
+    -- armamentCost already charges the aircraft at takeoff: never charge twice.
+    if armamentCost and armamentCost.enabled and armamentCost.chargeAircraftFee then return end
     if not (cfxPlayerScore and cfxPlayerScore.getPlayerScore) then return end -- score system absent
 
     -- Main Base spawns are free.
@@ -310,7 +312,7 @@ function cfxBaseEnforcer.readConfigZone()
     local z = cfxZones.getZoneByName("spawnFeeConfig")
     if not z then z = cfxZones.createSimpleZone("spawnFeeConfig") end
 
-    cfxBaseEnforcer.enableSpawnCharge = z:getBoolFromZoneProperty("enableSpawnCharge", true)
+    cfxBaseEnforcer.enableSpawnCharge = z:getBoolFromZoneProperty("enableSpawnCharge", cfxBaseEnforcer.enableSpawnCharge)
     cfxBaseEnforcer.spawnKickDelay    = z:getNumberFromZoneProperty("spawnKickDelay", 20)
     cfxBaseEnforcer.spawnFeeFallback  = z:getNumberFromZoneProperty("spawnFeeFallback", 75)
     cfxBaseEnforcer.mainBaseType      = string.upper(z:getStringFromZoneProperty("mainBaseType", "Main Base"))

@@ -297,6 +297,8 @@ If your score is insufficient when you take off, you receive a **90-second warni
 
 Charged when taking off from any **Forward Base** (FOB, MOB, FARP). The fee is **refunded** when you land the aircraft safely. If you crash, eject, or are destroyed, the fee is **not** refunded — the aircraft was lost.
 
+**Landing in the field** (more than 3 km from any airbase or FARP) does not end the sortie: no new aircraft fee is charged when you leave, and the fee you already paid is refunded once you land at a base.
+
 **Main Base takeoffs are free** (Anapa-Vityazevo for RED, Tbilisi-Lochini for BLUE).
 
 | Aircraft Category | Fee | Examples |

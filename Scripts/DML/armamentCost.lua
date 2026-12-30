@@ -1,6 +1,6 @@
 --[[
 armamentCost.lua
-Version: 1.5.0
+Version: 1.6.0
 
 PURPOSE:
 Charges individual player score (cfxPlayerScore) per sortie when taking off from
@@ -21,6 +21,11 @@ BEHAVIOUR:
 - On LAND    : refund the aircraft fee + cost of weapons still on the rails.
               If a kick was pending (re-armed in time), cancel it.
 - On DEAD / CRASH / EJECT : clear pending refunds (aircraft and weapons lost).
+- On BIRTH   : clear anything left from the previous aircraft. DCS does not always
+              name the pilot when an aircraft is lost, so this is the backstop.
+- In the FIELD (no airbase or FARP within aircraftSearchRadius): landing and
+              taking off again continues the same sortie. No aircraft fee is charged
+              or refunded there. Weapons are settled as usual.
 
 F10 RADIO MENU:
   "Armament > Check Loadout Cost" added per group on spawn.
@@ -36,14 +41,17 @@ CONFIGURATION:
   Per-weapon costs are hardcoded in the weaponCosts table below.
 
 DEPENDENCIES:
-  dcsCommon, cfxZones, cfxPlayerScore
+  dcsCommon, cfxZones
+  cfxPlayerScore (any load order; no fees are charged without it)
   cfxOwnedZones (optional — for Main Base detection)
   bankPenalties  (optional — for aircraft tier categorisation)
 --]]
 
 armamentCost = {}
-armamentCost.version      = "1.5.0"
-armamentCost.requiredLibs = { "dcsCommon", "cfxZones", "cfxPlayerScore" }
+armamentCost.version      = "1.6.0"
+-- cfxPlayerScore is looked up when it is needed, not here, so this script may
+-- load before it. A missing cfxPlayerScore is reported shortly after start.
+armamentCost.requiredLibs = { "dcsCommon", "cfxZones" }
 
 armamentCost.enabled           = true
 armamentCost.kickDelay         = 90   -- seconds to land before kick
@@ -260,6 +268,7 @@ armamentCost.weaponCosts = {
 armamentCost.kickGeneration        = {}  -- { [playerName] = number }
 armamentCost.hasWarning            = {}  -- { [playerName] = true }
 armamentCost.pendingAircraftRefund = {}  -- { [playerName] = number } — refund on safe landing
+armamentCost.unpaidAircraftFee     = {}  -- { [playerName] = number } — fee still owed after an unaffordable takeoff
 armamentCost.pendingWeaponRefund   = {}  -- { [playerName] = number } — max weapon refund on safe landing
 armamentCost.groupMenus            = {}  -- { [groupID]    = { root, cmd, groupName } }
 
@@ -310,6 +319,35 @@ local function findZoneForAirbase(airbaseName)
 end
 
 -- ─── PUBLIC HELPERS ───────────────────────────────────────────────────────────
+
+--- True when no airbase or FARP is within aircraftSearchRadius of the unit.
+function armamentCost.isInField(unit)
+    local ok, pos = pcall(unit.getPoint, unit)
+    if not ok or not pos then return false end
+    local ab, dist = findNearestAirbase(pos)
+    return not ab or dist > armamentCost.aircraftSearchRadius
+end
+
+--- Forget all fees, refunds and kicks of the player's current sortie.
+function armamentCost.clearSortie(playerName)
+    armamentCost.hasWarning[playerName]            = nil
+    armamentCost.pendingAircraftRefund[playerName] = nil
+    armamentCost.pendingWeaponRefund[playerName]   = nil
+    armamentCost.unpaidAircraftFee[playerName]     = nil
+    armamentCost.cancelKick(playerName)
+end
+
+--- Aircraft fee due if the unit takes off where it is now.
+--- Returns fee, label, atMainBase, inField.
+function armamentCost.getTakeoffFee(unit, playerName)
+    if armamentCost.isInField(unit) then
+        local owed = armamentCost.unpaidAircraftFee[playerName] or 0
+        return owed, "unpaid from last base", false, true
+    end
+    if armamentCost.isAtMainBase(unit) then return 0, "", true, false end
+    local fee, label = armamentCost.getAircraftFee(unit)
+    return fee, label, false, false
+end
 
 function armamentCost.isAtMainBase(unit)
     local ok, pos = pcall(unit.getPoint, unit)
@@ -422,8 +460,10 @@ function armamentCost.kickCheck(args)
             ps.score = have - cost
             cfxPlayerScore.setPlayerScore(playerName, ps)
             -- Track fees for landing refund
-            armamentCost.pendingAircraftRefund[playerName] = aircraftFee
+            armamentCost.pendingAircraftRefund[playerName] =
+                (armamentCost.pendingAircraftRefund[playerName] or 0) + aircraftFee
             armamentCost.pendingWeaponRefund[playerName]   = cost - aircraftFee
+            armamentCost.unpaidAircraftFee[playerName]     = nil
             if uid then
                 trigger.action.outTextForUnit(uid,
                     "Sortie fee paid: -" .. cost .. " score | Remaining: " .. ps.score .. " pts", 15)
@@ -458,11 +498,8 @@ function armamentCost.showLoadoutMenu(args)
 
     local weaponCost, breakdown, unknownItems = armamentCost.calculateLoadoutCost(unit)
 
-    local atMainBase = armamentCost.isAtMainBase(unit)
-    local aircraftFee, aircraftLabel = 0, ""
-    if not atMainBase then
-        aircraftFee, aircraftLabel = armamentCost.getAircraftFee(unit)
-    end
+    local aircraftFee, aircraftLabel, atMainBase, inField =
+        armamentCost.getTakeoffFee(unit, playerName)
 
     local totalCost = weaponCost + aircraftFee
     local ps   = cfxPlayerScore and cfxPlayerScore.getPlayerScore(playerName)
@@ -472,6 +509,7 @@ function armamentCost.showLoadoutMenu(args)
     lines[#lines + 1] = "Score available: " .. have .. " pts"
     lines[#lines + 1] = atMainBase
         and "Base: MAIN BASE (aircraft fee waived)"
+        or  (inField and "Base: none (field landing, no new aircraft fee)")
         or  "Base: Forward airfield"
 
     if totalCost == 0 and #unknownItems == 0 then
@@ -523,6 +561,8 @@ function armamentCost.onBirth(unit)
     local playerName = playerOf(unit)
     if not playerName then return end
 
+    armamentCost.clearSortie(playerName)  -- new aircraft, new sortie
+
     local okGrp, grp = pcall(unit.getGroup, unit)
     if not okGrp or not grp then return end
 
@@ -560,11 +600,13 @@ function armamentCost.onTakeoff(unit)
 
     local weaponCost, _, _ = armamentCost.calculateLoadoutCost(unit)
 
-    local atMainBase = armamentCost.isAtMainBase(unit)
-    local aircraftFee, aircraftLabel = 0, ""
-    if not atMainBase then
-        aircraftFee, aircraftLabel = armamentCost.getAircraftFee(unit)
-    end
+    local aircraftFee, aircraftLabel, _, inField = armamentCost.getTakeoffFee(unit, playerName)
+
+    -- A takeoff from a base starts a new sortie. From the field the sortie goes
+    -- on, so the fee already paid for this aircraft stays refundable.
+    local paidFee = inField and armamentCost.pendingAircraftRefund[playerName] or nil
+    armamentCost.clearSortie(playerName)
+    armamentCost.pendingAircraftRefund[playerName] = paidFee
 
     local cost = weaponCost + aircraftFee
     if cost <= 0 then return end
@@ -575,11 +617,6 @@ function armamentCost.onTakeoff(unit)
     local okId, uid = pcall(unit.getID, unit)
     uid = okId and uid or nil
 
-    -- Cancel previous kick if any, then read the new generation
-    armamentCost.hasWarning[playerName]            = nil
-    armamentCost.pendingAircraftRefund[playerName] = nil  -- clear any stale refund from prev sortie
-    armamentCost.pendingWeaponRefund[playerName]   = nil
-    armamentCost.cancelKick(playerName)
     local gen = armamentCost.kickGeneration[playerName]
 
     if have >= cost then
@@ -588,7 +625,7 @@ function armamentCost.onTakeoff(unit)
         cfxPlayerScore.setPlayerScore(playerName, ps)
 
         -- Track fees for landing refund
-        armamentCost.pendingAircraftRefund[playerName] = aircraftFee
+        armamentCost.pendingAircraftRefund[playerName] = (paidFee or 0) + aircraftFee
         armamentCost.pendingWeaponRefund[playerName]   = weaponCost
 
         if uid then
@@ -609,6 +646,7 @@ function armamentCost.onTakeoff(unit)
     else
         -- ── Unaffordable: warn + schedule kick ──────────────────────────────
         armamentCost.hasWarning[playerName] = true
+        armamentCost.unpaidAircraftFee[playerName] = aircraftFee
         if uid then
             local lines = {
                 "INSUFFICIENT SCORE for this sortie!",
@@ -658,10 +696,15 @@ function armamentCost.onLand(unit)
         end
     end
 
-    -- Refund aircraft fee + cost of weapons still on the rails
-    local aircraftRefund = armamentCost.pendingAircraftRefund[playerName]
+    -- Refund aircraft fee + cost of weapons still on the rails.
+    -- In the field the aircraft is not home yet: keep its fee pending.
+    local aircraftRefund = nil
+    if not armamentCost.isInField(unit) then
+        aircraftRefund = armamentCost.pendingAircraftRefund[playerName]
+        armamentCost.pendingAircraftRefund[playerName] = nil
+        armamentCost.unpaidAircraftFee[playerName]     = nil
+    end
     local weaponCap      = armamentCost.pendingWeaponRefund[playerName]
-    armamentCost.pendingAircraftRefund[playerName] = nil
     armamentCost.pendingWeaponRefund[playerName]   = nil
 
     local weaponRefund = 0
@@ -696,10 +739,7 @@ end
 function armamentCost.onCleanup(unit)
     local playerName = playerOf(unit)
     if playerName then
-        armamentCost.hasWarning[playerName]            = nil
-        armamentCost.pendingAircraftRefund[playerName] = nil  -- aircraft lost, no refund
-        armamentCost.pendingWeaponRefund[playerName]   = nil  -- weapons lost with aircraft
-        armamentCost.cancelKick(playerName)
+        armamentCost.clearSortie(playerName)  -- aircraft and weapons lost, no refund
     end
     local okGrp, grp = pcall(unit.getGroup, unit)
     if okGrp and grp then
@@ -759,13 +799,13 @@ function armamentCost.readConfigZone()
     armamentCost.aircraftSearchRadius         = z:getNumberFromZoneProperty("aircraftSearchRadius", 3000)
     armamentCost.aircraftCostFallback         = z:getNumberFromZoneProperty("aircraftCostFallback", 75)
     armamentCost.aircraftCosts.modernMultirolePlane =
-        z:getNumberFromZoneProperty("modernMultiroleFee", 100)
+        z:getNumberFromZoneProperty("modernMultiroleFee", armamentCost.aircraftCosts.modernMultirolePlane)
     armamentCost.aircraftCosts.coldWarBomberPlane =
-        z:getNumberFromZoneProperty("coldWarBomberFee", 75)
+        z:getNumberFromZoneProperty("coldWarBomberFee", armamentCost.aircraftCosts.coldWarBomberPlane)
     armamentCost.aircraftCosts.attackHeli =
-        z:getNumberFromZoneProperty("attackHeliFee", 50)
+        z:getNumberFromZoneProperty("attackHeliFee", armamentCost.aircraftCosts.attackHeli)
     armamentCost.aircraftCosts.transportHeli =
-        z:getNumberFromZoneProperty("transportHeliFee", 25)
+        z:getNumberFromZoneProperty("transportHeliFee", armamentCost.aircraftCosts.transportHeli)
 end
 
 -- ─── INIT ─────────────────────────────────────────────────────────────────────
@@ -777,6 +817,11 @@ function armamentCost.init()
 
     armamentCost.readConfigZone()
     world.addEventHandler(armamentCostEventHandler)
+    timer.scheduleFunction(function()
+        if not cfxPlayerScore then
+            trigger.action.outText("armamentCost: cfxPlayerScore is not loaded, no sortie fees are charged", 30)
+        end
+    end, {}, timer.getTime() + 5)
 
     local aircraftInfo = armamentCost.chargeAircraftFee
         and (" | Fwd-base fees (refunded on landing): Modern "

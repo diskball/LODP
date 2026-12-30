@@ -44,7 +44,7 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `persistence.lua` | Module registry, save/load callbacks, version checking |
 | `unitPersistence.lua` | Restores ground/air/ship unit state across server restarts |
 | `CTLD & Menus_refactored.lua` | Moose CTLD helicopter cargo system (troops, vehicles) |
-| `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases; charges spawn fee |
+| `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
 | `bankPenalties.lua` | Deducts coalition funds on aircraft loss, tiered by type |
 | `armamentCost.lua` | Charges player score per weapon on takeoff; kicks if unaffordable after 90 s |
 | `mobDefences.lua` | Spawns coalition defence groups at MOB zones on start and on capture |
