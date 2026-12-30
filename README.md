@@ -39,10 +39,10 @@ See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development g
 Scripts load in this order at mission start:
 
 ```
-dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
-→ persistence → unitPersistence → commander → CTLD & Menus (refactored)
-→ cfxBaseEnforcer → bankPenalties → armamentCost → mobDefences
-→ loadzoneMarks → spawn-GC → mist → EWRS
+dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+→ unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
+→ mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
+→ CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
 ```
 
 ### Module Reference
