@@ -81,11 +81,14 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 
 `campaignMap` 0 closes a base on every map. The five FARPs with 0 are closed so that maps 2 and 4 are the same size: five bases, of which the attacker holds three. A zone with an `owner` but no valid `campaignMap` is closed too, and a message names it.
 
+Forward bases get the same air defence group as a MOB, for the side that uses them, at one of their `MOB_DEFENCES_..._1` and `_2` zones. If a unit would stand on a runway, in water or on a parking spot there, the script moves the group to a clear spot nearby.
+
 Changes that make the two sides equal:
 
 | Zone | Change |
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
+| `Nalchik` | two trigger zones, `MOB_DEFENCES_Nalchik_1` and `_2`, for its air defence as a forward base on map 3 |
 | `Nalchik`, `Mozdok`, `FARP_KQ61` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
 | `Gudauta`, `Nalchik` | also `garrisonAtStart` = `true`: the attacker's airfield starts with a garrison on maps 2 and 4. On map 3 Nalchik is a forward base and gets none |
 | `Blue Factory 2`, `Red Factory 2` | `garrison` = `true` and `garrisonAtStart` = `true`: each starts with the side that was pushed back onto its map, and with a garrison |

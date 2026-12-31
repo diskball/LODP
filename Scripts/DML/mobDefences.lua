@@ -23,6 +23,7 @@ BEHAVIOUR:
 - On start: spawns the owning coalition's defence group at a randomly-chosen
   defence zone for each MOB, based on the MOB's CONFIGURED starting owner
   (captured before the ownership update loop can mutate it).
+- In a campaign, forward bases get the same groups for the side that uses them.
 - On capture: when a MOB is taken by a coalition (owner becomes RED or BLUE),
   the old defence group is removed and the new owner's group is spawned at a
   freshly-chosen random defence zone.
@@ -33,7 +34,7 @@ BEHAVIOUR:
 --]]
 
 mobDefences = {}
-mobDefences.version = "1.2.0"
+mobDefences.version = "1.3.0"
 mobDefences.requiredLibs = { "dcsCommon", "cfxZones", "cfxOwnedZones" }
 
 mobDefences.blueTemplate = "BLUE_MOB_DEFENCES"
@@ -54,7 +55,7 @@ mobDefences.defenceZones = {}
 -- -----------------------------------------------------------------------
 function mobDefences.buildDefenceZoneMap()
     local found = 0
-    for _, mobZone in pairs(cfxOwnedZones.mobZones) do
+    for _, mobZone in ipairs(mobDefences.bases) do
         local mobName = mobZone.name
         local list = {}
         for i = 1, 2 do
@@ -112,14 +113,15 @@ function mobDefences.spawnFor(mobName, owner)
         return
     end
 
-    local pos = chosenZone:getPoint()
+    -- The middle of the defence zone, or near it if a unit would stand on a runway or parking spot
+    local pos = dcsCommon.findClearPoint(template, cfxZones.getZoneByName(mobName), chosenZone:getPoint(), 100, true)
     local safeName = mobName:gsub("[%s%-]+", "_")
     local alias = template .. "_" .. safeName .. "_" .. tostring(math.random(10000, 99999))
 
     local grp
     local ok, err = pcall(function()
         local sp = SPAWN:NewWithAlias(template, alias)
-        grp = sp:SpawnFromVec2({ x = pos.x, y = pos.z })
+        grp = sp:SpawnFromVec2(pos)
     end)
 
     if ok and grp then
@@ -163,8 +165,9 @@ function mobDefences.init()
         return false
     end
 
-    local mobCount = 0
-    for _ in pairs(cfxOwnedZones.mobZones or {}) do mobCount = mobCount + 1 end
+    mobDefences.bases = campaign and campaign.active and campaign.forwardBases() or {}
+    for _, mobZone in pairs(cfxOwnedZones.mobZones or {}) do table.insert(mobDefences.bases, mobZone) end
+    local mobCount = #mobDefences.bases
 
     local zonesFound = mobDefences.buildDefenceZoneMap()
 
@@ -174,7 +177,7 @@ function mobDefences.init()
     -- Capture each MOB's CONFIGURED (or persisted) owner now, before the first
     -- cfxOwnedZones.update() can flip an empty MOB to neutral.
     local owners = {}
-    for _, mobZone in pairs(cfxOwnedZones.mobZones) do
+    for _, mobZone in ipairs(mobDefences.bases) do
         owners[mobZone.name] = mobZone.owner
     end
 
@@ -185,7 +188,7 @@ function mobDefences.init()
             if mobDefences.activeGroups[mobName] then spawned = spawned + 1 end
         end
         trigger.action.outText("+++mobDef: MOB Defences v" .. mobDefences.version
-            .. " started - " .. mobCount .. " MOBs, defence zones for " .. zonesFound
+            .. " started - " .. mobCount .. " bases, defence zones for " .. zonesFound
             .. ", initial groups spawned: " .. spawned, 30)
     end
 

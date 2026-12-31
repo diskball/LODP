@@ -3185,6 +3185,59 @@ function dcsCommon.latLon2Text(lat, lon)
 end
 
 -- get mission name. If mission file name without ".miz"
+-- Where the units of a group in the mission file stand, relative to the point it is spawned at.
+function dcsCommon.unitOffsets(template)
+	local group = cfxMX and cfxMX.getGroupFromDCSbyName(template)
+	local first = group and group.route and group.route.points and group.route.points[1]
+	if not first then return { { x = 0, y = 0 } } end
+	local offsets = {}
+	for i, unit in ipairs(group.units) do offsets[i] = { x = unit.x - first.x, y = unit.y - first.y } end
+	return offsets
+end
+
+-- LODP: a random point (x, y as in Vec2) within radius of centre from which every unit of the
+-- template stands in theZone, on land, clear of runways and 60 m from parking spots. Looks further
+-- out after every 50 misses. If no point is fully clear, returns the one with the fewest units in
+-- a bad place. centreFirst: use the centre itself if it is clear.
+function dcsCommon.findClearPoint(template, theZone, centre, radius, centreFirst)
+	local parking = {}
+	for _, base in pairs(world.getAirbases()) do
+		if dcsCommon.dist(base:getPoint(), centre) < 8000 then
+			local ok, spots = pcall(function() return base:getParking() end)
+			for _, spot in pairs(ok and spots or {}) do parking[#parking + 1] = spot.vTerminalPos end
+		end
+	end
+	local function isBad(x, y)
+		local p = { x = x, y = 0, z = y }
+		if not theZone:pointInZone(p) then return true end
+		for _, side in ipairs({ { 0, 0 }, { 25, 0 }, { -25, 0 }, { 0, 25 }, { 0, -25 } }) do -- metres around the unit
+			local surface = land.getSurfaceType({ x = x + side[1], y = y + side[2] })
+			if surface == land.SurfaceType.RUNWAY or surface == land.SurfaceType.WATER
+				or surface == land.SurfaceType.SHALLOW_WATER then return true end
+		end
+		for _, spot in ipairs(parking) do
+			if (spot.x - x) ^ 2 + (spot.z - y) ^ 2 < 3600 then return true end
+		end
+		return false
+	end
+	local offsets, best, fewest = dcsCommon.unitOffsets(template), nil, math.huge
+	for try = 0, 299 do
+		local angle = math.random() * 2 * math.pi
+		local dist = math.sqrt(math.random()) * math.min(radius * (1 + math.floor(try / 50)), theZone.radius)
+		if centreFirst and try == 0 then dist = 0 end
+		local point, bad = { x = centre.x + dist * math.cos(angle), y = centre.z + dist * math.sin(angle) }, 0
+		for _, o in ipairs(offsets) do
+			if isBad(point.x + o.x, point.y + o.y) then bad = bad + 1 end
+		end
+		if bad < fewest then best, fewest = point, bad end
+		if bad == 0 then break end
+	end
+	if fewest > 0 then
+		env.warning("dcsCommon: no fully clear spot for " .. template .. " at " .. theZone.name .. ", units in a bad place: " .. fewest)
+	end
+	return best
+end
+
 -- A server can block the lookup. Saves are named after the mission, so then use a fixed name.
 function dcsCommon.getMissionName()
 	local ok, mn = pcall(net.dostring_in, "gui", "return DCS.getMissionName()")

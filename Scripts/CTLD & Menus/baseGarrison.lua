@@ -11,7 +11,7 @@ always inside the capture boundary — guaranteeing it must be killed before the
 base can be recaptured.
 
 DEPENDENCIES (must be loaded before this script):
-  - cfxZones, cfxOwnedZones (zone system and capture callbacks)
+  - dcsCommon, cfxZones, cfxOwnedZones (zone system and capture callbacks)
   - Moose (SPAWN framework)
 
 MISSION EDITOR SETUP:
@@ -57,48 +57,10 @@ local function dbg(msg)
     end
 end
 
---- Where the units of a template stand, relative to the point it is spawned at.
-local function unitOffsets(template)
-    local group = cfxMX and cfxMX.getGroupFromDCSbyName(template)
-    local first = group and group.route and group.route.points and group.route.points[1]
-    if not first then return { { x = 0, y = 0 } } end
-    local offsets = {}
-    for i, unit in ipairs(group.units) do offsets[i] = { x = unit.x - first.x, y = unit.y - first.y } end
-    return offsets
-end
-
---- A random point near the zone centre from which every unit stands on land and in the
---- zone, clear of runways. Looks further out after every 50 misses. If no point is fully
---- clear, returns the one with the fewest units in a bad place.
-function baseGarrison.findClearPoint(zone, template)
-    local offsets, best, fewest = unitOffsets(template), nil, math.huge
-    local function isBad(x, y)
-        if dcsCommon.dist({ x = x, y = 0, z = y }, { x = zone.point.x, y = 0, z = zone.point.z }) > zone.radius then return true end
-        for _, side in ipairs({ { 0, 0 }, { 25, 0 }, { -25, 0 }, { 0, 25 }, { 0, -25 } }) do -- metres around the unit
-            local surface = land.getSurfaceType({ x = x + side[1], y = y + side[2] })
-            if surface == land.SurfaceType.RUNWAY or surface == land.SurfaceType.WATER
-                or surface == land.SurfaceType.SHALLOW_WATER then return true end
-        end
-        return false
-    end
-    for try = 0, 299 do
-        local radius = math.min(baseGarrison.spawnRadius * (1 + math.floor(try / 50)), zone.radius)
-        local angle, dist = math.random() * 2 * math.pi, math.sqrt(math.random()) * radius
-        local point, bad = { x = zone.point.x + dist * math.cos(angle), y = zone.point.z + dist * math.sin(angle) }, 0
-        for _, o in ipairs(offsets) do
-            if isBad(point.x + o.x, point.y + o.y) then bad = bad + 1 end
-        end
-        if bad < fewest then best, fewest = point, bad end
-        if bad == 0 then break end
-    end
-    if fewest > 0 then env.warning("baseGarrison: no fully clear spot at '" .. zone.name .. "', units in a bad place: " .. fewest) end
-    return best
-end
-
 --- Place a garrison of this side at a clear point in the zone.
 function baseGarrison.spawnAt(zone, newOwner)
     local template = newOwner == 1 and baseGarrison.redTemplate or baseGarrison.blueTemplate
-    local spawnVec2 = baseGarrison.findClearPoint(zone, template)
+    local spawnVec2 = dcsCommon.findClearPoint(template, zone, zone.point, baseGarrison.spawnRadius)
 
     local alias = template .. "_" .. zone.name .. "_" .. tostring(math.floor(timer.getTime()))
     local spawnedGroup

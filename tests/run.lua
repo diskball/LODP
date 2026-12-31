@@ -139,6 +139,23 @@ test("mobDefences works when Moose loads after it", function()
     eq(cfxOwnedZones.getOwnedZoneByName("Front").owner, 2, "owner")
 end)
 
+test("defences move off runways and parking spots, and stay put when their site is clear", function()
+    load_mob_scripts(true)
+    local surface, zone, at = land.getSurfaceType, cfxOwnedZones.getOwnedZoneByName("Front"), nil
+    SPAWN = { NewWithAlias = function() return { SpawnFromVec2 = function(_, v) at = v; return { IsAlive = function() return true end, Destroy = function() end } end } end }
+    mobDefences.spawnFor("Front", 2)
+    eq(at.x, MOB[1], "x of a clear site"); eq(at.y, MOB[2], "z of a clear site")
+    local field = M.addAirbase("Front field", MOB[1], MOB[2], 2)
+    function field:getParking() return { { vTerminalPos = { x = MOB[1], y = 0, z = MOB[2] + 100 } } } end
+    land.getSurfaceType = function(p) return math.abs(p.x - MOB[1]) < 50 and 5 or 1 end
+    for _ = 1, 50 do
+        mobDefences.spawnFor("Front", 2)
+        eq(math.abs(at.x - MOB[1]) >= 50, true, "clear of the runway")
+        eq((at.x - MOB[1]) ^ 2 + (at.y - MOB[2] - 100) ^ 2 >= 60 ^ 2, true, "clear of the parking spot")
+    end
+    land.getSurfaceType = surface
+end)
+
 -- ---- 4: CTLD saves ----------------------------------------------------------------
 local function load_ctld(fresh, seconds, camp)
     world_with()
@@ -655,6 +672,23 @@ test("the next battle starts with fresh garrisons", function()
     start_guarded(); win(2)
     start_guarded()
     eq(campaign.map, 4, "map"); eq(garrisons(1), "Works Closed", "Red garrisons"); eq(garrisons(2), "", "Blue garrisons")
+end)
+
+test("each forward base gets air defences for its side, and they are not needed to win", function()
+    local zones = {}
+    for _, name in ipairs({ "West2", "West4", "West3", "East2", "BlueHome" }) do
+        zones[#zones + 1] = M.zone("MOB_DEFENCES_" .. name .. "_1", 0, ({ West2 = 100, West4 = 500, West3 = 300, East2 = 200, BlueHome = 0 })[name] * 1000)
+    end
+    start_campaign(nil, zones)
+    SPAWN = { NewWithAlias = function(_, template, alias) return { SpawnFromVec2 = function(_, v)
+        local g = M.addGroup({ name = alias, side = template:find("RED") and 1 or 2, x = v.x, z = v.y, count = 4 })
+        return { IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
+    end } end }
+    M.load("mobDefences"); M.run(5)
+    eq(M.countGroups("BLUE_MOB_DEFENCES_West2", 2), 1, "Blue forward base"); eq(M.countGroups("RED_MOB_DEFENCES_West4", 1), 1, "Red forward base")
+    eq(M.countGroups("BLUE_MOB", 2), 2, "Blue groups: West2 and the MOB West3"); eq(M.countGroups("RED_MOB", 1), 1, "Red groups")
+    local n = 0; for _ in pairs(cfxOwnedZones.winZones) do n = n + 1 end
+    eq(n, 3, "bases needed to win"); eq(owner("West2"), 2, "owner of West2")
 end)
 
 -- ---- border and front line ---------------------------------------------------------------

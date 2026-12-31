@@ -210,6 +210,15 @@ function campaign.isClosedAirbase(name)
     return campaign.active and campaign.closedAirbases[name:lower()] == true
 end
 
+--- The forward bases of this map: a list of zones.
+function campaign.forwardBases()
+    local list = {}
+    for theZone, state in pairs(campaign.zones) do
+        if state == "fixed" and theZone.campaignBase and not campaign.homes[theZone] then list[#list + 1] = theZone end
+    end
+    return list
+end
+
 --- State of the zone nearest to a point. basesOnly leaves out factories.
 function campaign.nearestState(point, basesOnly)
     local state, bestDist = nil, math.huge
