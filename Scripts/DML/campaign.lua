@@ -33,6 +33,8 @@ MISSION EDITOR SETUP
     supplyDistance  metres from the FARP to those groups (default 115)
     homeRadius    CTLD units this close to their own home zones survive a map
                   change (default 10000 metres)
+    drawFront     draw the map border and the front line on F10 (default yes)
+    borderMargin  metres between the border and the outermost zones of this map (default 10000)
 
 WHAT CARRIES OVER AFTER A MAP IS WON
   bank, cfxPlayerScore, the warehouse file and CTLD units at their side's home base.
@@ -88,6 +90,8 @@ function campaign.readConfigZone(theZone)
     }
     campaign.supplyDistance = theZone:getNumberFromZoneProperty("supplyDistance", 115)
     campaign.homeRadius = theZone:getNumberFromZoneProperty("homeRadius", 10000)
+    campaign.drawFront = theZone:getBoolFromZoneProperty("drawFront", true)
+    campaign.borderMargin = theZone:getNumberFromZoneProperty("borderMargin", 10000)
     campaign.config = theZone
 end
 
@@ -260,6 +264,121 @@ function campaign.ownersReady()
     end)
     timer.scheduleFunction(campaign.clearClosed, {}, timer.getTime() + 0.4) -- after unitPersistence has loaded
     timer.scheduleFunction(campaign.placeSupplies, {}, timer.getTime() + 0.5) -- Moose loads later
+    if campaign.drawFront then
+        campaign.drawBorder()
+        timer.scheduleFunction(campaign.watchFront, {}, timer.getTime() + 0.1)
+    end
+end
+
+-- ---- border and front line on the F10 map ------------------------------------------------
+
+local function drawLine(x1, z1, x2, z2, color, lineType)
+    local id = dcsCommon.numberUUID()
+    trigger.action.lineToAll(-1, id, { x = x1, y = 0, z = z1 }, { x = x2, y = 0, z = z2 }, color, lineType, true, "")
+    return id
+end
+
+--- Corners of the area being fought over, in order: the smallest convex shape with
+--- room for every zone of the active map plus borderMargin. Forward bases can lie outside.
+function campaign.findBorder()
+    local points = {}
+    for theZone, state in pairs(campaign.zones) do
+        if state == "battle" then
+            local p, reach = theZone:getPoint(), theZone.radius + campaign.borderMargin
+            for i = 1, 16 do
+                local angle = i * math.pi / 8
+                points[#points + 1] = { x = p.x + reach * math.cos(angle), z = p.z + reach * math.sin(angle) }
+            end
+        end
+    end
+    table.sort(points, function(a, b) if a.x ~= b.x then return a.x < b.x end return a.z < b.z end)
+    local hull = {}
+    local function add(p, keep) -- drop earlier corners that would dent the shape
+        while #hull > keep do
+            local a, b = hull[#hull - 1], hull[#hull]
+            if (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) > 0 then break end
+            hull[#hull] = nil
+        end
+        hull[#hull + 1] = p
+    end
+    for i = 1, #points do add(points[i], 1) end
+    local half = #hull
+    for i = #points - 1, 1, -1 do add(points[i], half) end
+    hull[#hull] = nil -- the first corner again
+    return hull
+end
+
+function campaign.drawBorder()
+    campaign.border = campaign.findBorder()
+    for i, a in ipairs(campaign.border) do
+        local b = campaign.border[i % #campaign.border + 1]
+        drawLine(a.x, a.z, b.x, b.z, { 0, 0, 0, 1 }, 5) -- long dashes
+    end
+end
+
+--- The front line: every point inside the border that is as far from the nearest Red
+--- zone as from the nearest Blue one. Returns straight pieces { x1, z1, x2, z2, toRedX, toRedZ }.
+--- sides: [zone] = 1 or 2
+function campaign.findFront(sides)
+    local pieces = {}
+    for red, redSide in pairs(sides) do
+        for blue, blueSide in pairs(sides) do
+            local r, b = red:getPoint(), blue:getPoint()
+            local dx, dz = r.x - b.x, r.z - b.z
+            local gap = math.sqrt(dx * dx + dz * dz)
+            if redSide == 1 and blueSide == 2 and gap > 0 then
+                dx, dz = dx / gap, dz / gap
+                -- Start halfway and walk along the line between the two: x = mx - t * dz, z = mz + t * dx.
+                -- Then cut off what lies nearer to another zone or outside the border.
+                local mx, mz, from, to = (r.x + b.x) / 2, (r.z + b.z) / 2, -math.huge, math.huge
+                local function cut(slope, limit) -- keep slope * t <= limit
+                    if math.abs(slope) < 1e-9 then if limit < 0 then to = -math.huge end
+                    elseif slope > 0 then to = math.min(to, limit / slope)
+                    else from = math.max(from, limit / slope) end
+                end
+                for other in pairs(sides) do
+                    if other ~= red and other ~= blue then
+                        local o = other:getPoint()
+                        local ox, oz = o.x - r.x, o.z - r.z
+                        cut(ox * -dz + oz * dx, (ox * ox + oz * oz) / 2 - ((mx - r.x) * ox + (mz - r.z) * oz))
+                    end
+                end
+                for i, p in ipairs(campaign.border) do
+                    local q = campaign.border[i % #campaign.border + 1]
+                    local ex, ez = q.x - p.x, q.z - p.z
+                    cut(-ex * dx - ez * dz, ex * (mz - p.z) - ez * (mx - p.x))
+                end
+                if to - from > 1 then
+                    pieces[#pieces + 1] = { mx - from * dz, mz + from * dx, mx - to * dz, mz + to * dx, dx, dz }
+                end
+            end
+        end
+    end
+    return pieces
+end
+
+--- Redraw the front line when a zone has a new holder. A contested zone still counts
+--- for its last holder, so the line only moves once the zone is taken or lost.
+function campaign.watchFront(_, now)
+    local sides, changed = {}, not campaign.frontSides
+    for theZone, state in pairs(campaign.zones) do
+        local side = theZone.owner
+        if side == 3 then side = campaign.frontSides and campaign.frontSides[theZone] end
+        if state ~= "closed" and (side == 1 or side == 2) then sides[theZone] = side end
+        if campaign.frontSides and campaign.frontSides[theZone] ~= sides[theZone] then changed = true end
+    end
+    if changed then
+        for _, id in ipairs(campaign.frontMarks or {}) do trigger.action.removeMark(id) end
+        campaign.frontSides, campaign.frontMarks = sides, {}
+        for _, p in ipairs(campaign.findFront(sides)) do -- a red line and a blue line, side by side
+            for side, color in ipairs({ { 1, 0, 0, 1 }, { 0, 0, 1, 1 } }) do
+                local shift = side == 1 and 500 or -500
+                local x, z = p[5] * shift, p[6] * shift
+                table.insert(campaign.frontMarks, drawLine(p[1] + x, p[2] + z, p[3] + x, p[4] + z, color, 1))
+            end
+        end
+    end
+    return now + 5
 end
 
 -- ---- units outside the active map ------------------------------------------------------

@@ -187,6 +187,8 @@ trigger = {
         outTextForUnit = function(_, s) M.log(s) end,
         outTextForCoalition = function(_, s) M.log(s) end,
         setUserFlag = function(k, v) flags[k] = v end,
+        lineToAll = function(_, id, a, b, color, lineType) M.lines[id] = { a = a, b = b, color = color, type = lineType } end,
+        removeMark = function(id) M.lines[id] = nil end,
     }, { __index = function(_, k)
         if k == "airportActivate" or k == "airportDeactivate" then return nil end -- not in DCS either
         return function() end
@@ -234,7 +236,9 @@ function M.useFakeFiles()
     end
 end
 --- Start the mission again: the files stay, everything else goes.
+M.lines = {} -- drawn on the F10 map
 function M.reset()
+    M.lines = {}
     M.now, M.handlers, queue, flags = 0, {}, {}, {}
     units, groups = {}, {}
     for i = #airbases, 1, -1 do airbases[i] = nil end

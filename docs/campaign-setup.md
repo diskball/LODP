@@ -23,6 +23,8 @@ Place it anywhere, with these properties:
 
 Optional: `homeRadius` is how close to its own home zones a CTLD unit must stand to survive a map change (default 10000 metres). `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
+The F10 map shows both sides the border of the active map as a black dashed line, and the front line as a red and a blue line side by side. The front line lies halfway between the nearest Red and Blue zones, factories and forward bases included, and stays inside the border. It is redrawn within 5 seconds when a zone is taken or lost. A contested zone counts for its last holder until then, and a neutral one for nobody. Forward bases can lie outside the border. Set `drawFront` to `no` to turn both off. `borderMargin` is the distance from the border to the outermost zones in metres (default 10000).
+
 ## 3. Change `ownedZonesConfig`
 
 | Property | Value | Meaning |
@@ -114,5 +116,6 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 2. Does warehouse stock survive the side change at mission start, and a map change?
 3. Do the supply trucks stand clear of the pads, and do they rearm and refuel helicopters?
 4. Do surrendering troops disappear, and does the base then change hands?
+5. Do both sides see the border and front line on the F10 map, and does the front line move after a capture?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

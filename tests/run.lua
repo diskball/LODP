@@ -591,6 +591,64 @@ test("closed factories pay nothing", function()
     start_campaign()
     eq(income.sources["Factory 4"], nil, "Factory 4"); eq(income.sources["Red Factory 1"].owner, 1, "Red Factory 1")
 end)
+-- ---- border and front line ---------------------------------------------------------------
+-- The test world is one row of bases along z, so a front line crosses x = 0 between two of them.
+local function front(color) -- z where the lines of this colour cross x = 0
+    local at = {}
+    for _, l in pairs(M.lines) do
+        if l.type == 1 and l.color[color] == 1 then at[#at + 1] = math.floor((l.a.z + l.b.z) / 2 + 0.5) end
+    end
+    table.sort(at); return table.concat(at, " ")
+end
+local function borderHolds(z)
+    for i, a in ipairs(campaign.border) do
+        local b = campaign.border[i % #campaign.border + 1]
+        if (b.x - a.x) * (z - a.z) + (b.z - a.z) * a.x < 0 then return false end
+    end
+    return true
+end
+local function halfway(side, held) -- held: [zone name] = the side it counts for
+    local row, at = {}, {}
+    for theZone, state in pairs(campaign.zones) do
+        local s = held and held[theZone.name] or theZone.owner
+        if state ~= "closed" and (s == 1 or s == 2) then row[#row + 1] = { z = theZone:getPoint().z, side = s } end
+    end
+    table.sort(row, function(a, b) return a.z < b.z end)
+    for i = 2, #row do
+        local a, b = row[i - 1], row[i]
+        local mid = (a.z + b.z) / 2
+        if a.side ~= b.side and borderHolds(mid) then at[#at + 1] = mid + (b.side == side and 500 or -500) end
+    end
+    return table.concat(at, " ")
+end
+local function checkFront(what, held)
+    eq(front(1), halfway(1, held), "red line " .. what); eq(front(3), halfway(2, held), "blue line " .. what)
+end
+test("the border holds every zone of the active map, and is drawn once", function()
+    start_campaign()
+    for theZone, state in pairs(campaign.zones) do
+        if state == "battle" then eq(borderHolds(theZone:getPoint().z), true, theZone.name) end
+    end
+    eq(borderHolds(cfxZones.getZoneByName("BlueHome"):getPoint().z), false, "BlueHome")
+    eq(borderHolds(cfxZones.getZoneByName("RedHome"):getPoint().z), false, "RedHome")
+    local n = 0; for _, l in pairs(M.lines) do if l.type == 5 then n = n + 1 end end
+    eq(n, #campaign.border, "border lines")
+end)
+test("the front line lies halfway between Red and Blue zones and moves when one is taken", function()
+    start_campaign()
+    local start = front(1)
+    eq(start ~= "", true, "a line is drawn"); checkFront("at the start")
+    local z = cfxOwnedZones.getOwnedZoneByName("East3")
+    M.addGroup({ name = "holders", side = 1, x = 0, z = z:getPoint().z, count = 4 }); M.run(10)
+    M.addGroup({ name = "raid", side = 2, x = 0, z = z:getPoint().z, count = 4 }); M.run(10)
+    eq(owner("East3"), 3, "owner while fought over"); checkFront("while fought over", { East3 = 1 })
+    eq(front(1), start, "line while fought over")
+    Group.getByName("holders"):destroy(); M.run(10)
+    eq(owner("East3"), 2, "owner after the raid"); checkFront("after the raid"); eq(front(1) ~= start, true, "line moved")
+end)
+test("drawFront turns the border and front line off", function()
+    start_campaign({ drawFront = "no" }); M.run(10); eq(next(M.lines), nil, "lines")
+end)
 test("without a campaignConfig zone the old rules stay", function()
     restart({ "dcsCommon", "cfxZones", "persistence", "campaign", "cfxMX", "bank", "cfxOwnedZones_modified" }, function()
         eq(campaign.active, false, "active")
