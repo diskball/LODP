@@ -23,14 +23,14 @@ Canonical script sources live in `Scripts/`. The miz archive under `Miz files/` 
 
 ## Tests
 
-`lua5.1 tests/run.lua` runs the fee, MOB defence and CTLD save scripts against a small stand-in for DCS. It catches logic errors only. Test in DCS as well.
+`lua5.1 tests/run.lua` runs the fee, MOB defence, CTLD save, surrender and campaign scripts against a small stand-in for DCS. It catches logic errors only. Test in DCS as well.
 
 ## Architecture
 
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -46,6 +46,7 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 | `income.lua` | Deposits income to bank based on zone ownership |
 | `commander.lua` | Group automation, road/off-road pathfinding |
 | `persistence.lua` | Module registry, save/load callbacks, version checking |
+| `campaign.lua` | Five-map campaign: picks the active map, closes all other zones, moves the front after a win |
 | `unitPersistence.lua` | Restores ground/air/ship unit state across server restarts |
 | `CTLD & Menus_refactored.lua` | Moose CTLD helicopter cargo system (troops, vehicles) |
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
@@ -102,7 +103,9 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - `persistence` must load before every script that saves, except `bank` and `cfxOwnedZones`, which it signs up itself.
 - Loaded save data is dropped after 60 seconds (`validFor` in `persistenceConfig`).
 - After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
-- After a win, the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
+- `campaign` must load after `persistence` and before `cfxOwnedZones`: it removes closed zones before their owners are read. Without a `campaignConfig` zone it does nothing. Setup: `docs/campaign-setup.md`.
+- In a campaign, a map win keeps only the bank, player scores and warehouse stock (`campaign.carryOver`). Scripts with their own save files must also check `persistence.newBattle`. A campaign win starts everything fresh, warehouse stock included.
+- Without a campaign, after a win the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
 
 ## Known DCS Quirks
 

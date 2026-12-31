@@ -4,113 +4,63 @@
 **LODP Dynamic Caucasus Playground** is a persistent, dynamic PvP multiplayer mission.
 Two coalitions (**RED** vs **BLUE**) compete for control of the Caucasus theatre.
 
-The ultimate objective is to capture all enemy **Main Operating Bases (MOBs)**. FOBs and FARPs support your logistics and economy but are not required for victory.
+The war is a **campaign over five maps**, from Anapa (BLUE home) in the west to Tbilisi (RED home) in the east. One map is fought over at a time. Win it, and the front moves towards the enemy's home base. Reach that home base, and your side wins the campaign.
 
 **Theatre:** Caucasus
 
 ---
 
 ## Objectives
-- **Primary Goal:** Capture all 6 MOBs on the map — 3 held by each coalition at mission start.
-- **Logistics & Economy:** Utilize the CTLD system to purchase, transport, and deploy troops and vehicles. Control over FOBs and FARPs sustains your frontline push.
-- **Victory Condition:** When one coalition holds **all 6 MOBs**, a **5-minute victory countdown** begins. Recapture at least one MOB before the countdown expires to cancel it.
+- **Primary Goal:** Capture every airbase and FARP on the active map. Factories bring income but do not count.
+- **Logistics & Economy:** Utilize the CTLD system to purchase, transport, and deploy troops and vehicles. Dropped troops hold your bases.
+- **Winning a Map:** When one coalition holds **every airbase and FARP on the active map**, a **5-minute countdown** begins. Retake or contest one of them to stop it.
+- **Winning the Campaign:** A new campaign starts on map 3. A BLUE win moves the front one map towards Tbilisi, a RED win one map towards Anapa. A side can be pushed back. BLUE wins the campaign by winning map 4, RED by winning map 2.
 
 ---
 
 ## Locations
 
-There are **35 capturable zones** in total: 2 Main Bases, 6 MOBs, 4 FOBs, 20 FARPs, and 5 Factories.
+### Home Bases
 
-### Main Bases (Permanent Home Bases)
+Open on every map. They cannot be captured, and takeoff is free.
 
 | Airbase | Coalition | Notes |
 | :--- | :--- | :--- |
-| **Anapa-Vityazevo** | 🔴 RED | Red Main Base — FOX-3 & advanced weapons available |
-| **Tbilisi-Lochini** | 🔵 BLUE | Blue Main Base — FOX-3 & advanced weapons available |
+| **Anapa-Vityazevo** | 🔵 BLUE | FOX-3 & advanced weapons available |
+| **Tbilisi-Lochini** | 🔴 RED | FOX-3 & advanced weapons available |
 
----
+### Battle Maps and Starting Owners
 
-### 🔴 RED Coalition
+| Map | 🔵 BLUE | 🔴 RED | ⚪ Neutral | Needed to win |
+| :--- | :--- | :--- | :--- | :--- |
+| 2 | Maykop, Sochi, FARP EJ44, FARP EJ58, FARP EK61 | Gudauta, FARP FH08, FARP FJ21, FARP FK72 | FARP FK24, Blue Factory 2 | 10 |
+| 3 (start) | Sukhumi, Batumi, FARP FH66, FARP FH86, FARP GH02, FARP KQ73 | Senaki, Mineralnye Vody, FARP GH30, FARP KM56, FARP KP98, FARP LP15 | FARP GJ21, FARP GJ35, FARP KQ61, Neutral Factory | 15 |
+| 4 | Nalchik, FARP LP52, FARP LP87 | Mozdok, Beslan | Red Factory 2 | 5 |
 
-#### Main Operating Bases (MOBs) — Required for Victory
-| Airbase | Starting Owner | Loadzone |
+### Forward Bases
+
+These lie just outside the battle and work like a home base while that map is fought.
+
+| Map | 🔵 BLUE | 🔴 RED |
 | :--- | :--- | :--- |
-| Senaki-Kolkhi | 🔴 RED | Loadzone Senaki |
-| Sukhumi-Babushara | 🔴 RED | Loadzone Sukhumi |
-| Sochi-Adler | 🔴 RED | Loadzone Sochi |
+| 2 | — | Senaki |
+| 3 | Sochi | Nalchik |
+| 4 | Mineralnye Vody | — |
 
-#### Forward Operating Bases (FOBs)
-| Airbase | Starting Owner | Loadzone |
-| :--- | :--- | :--- |
-| Batumi | 🔴 RED | Loadzone Batumi |
-| Gudauta | 🔴 RED | Loadzone Gudauta |
-
-#### FARPs
-| FARP | Starting Owner | Loadzone |
-| :--- | :--- | :--- |
-| FARP KM56 | 🔴 RED | Loadzone KM56 |
-| FARP GH30 | 🔴 RED | Loadzone GH30 |
-| FARP GH02 | 🔴 RED | Loadzone GH02 |
-| FARP FJ21 | 🔴 RED | Loadzone FJ21 |
-| FARP FH66 | 🔴 RED | Loadzone FH66 |
-| FARP EJ44 | 🔴 RED | Loadzone EJ44 |
-| FARP FH08 | 🔴 RED | Loadzone FH08 |
-| FARP EJ58 | 🔴 RED | Loadzone EJ58 |
-| FARP FH86 | 🔴 RED | Loadzone FARP_FH86 |
-
----
-
-### 🔵 BLUE Coalition
-
-#### Main Operating Bases (MOBs) — Required for Victory
-| Airbase | Starting Owner | Loadzone |
-| :--- | :--- | :--- |
-| Mozdok | 🔵 BLUE | Loadzone Mozdok |
-| Mineralnye Vody | 🔵 BLUE | Loadzone Mineralnye Vody |
-| Maykop | 🔵 BLUE | Loadzone Maykop |
-
-#### Forward Operating Bases (FOBs)
-| Airbase | Starting Owner | Loadzone |
-| :--- | :--- | :--- |
-| Beslan | 🔵 BLUE | Loadzone Beslan |
-| Nalchik | 🔵 BLUE | Loadzone Nalchik |
-
-#### FARPs
-| FARP | Starting Owner | Loadzone |
-| :--- | :--- | :--- |
-| FARP KQ73 | 🔵 BLUE | Loadzone KQ73 |
-| FARP FK72 | 🔵 BLUE | Loadzone FK72 |
-| FARP KP98 | 🔵 BLUE | Loadzone KP98 |
-| FARP EK61 | 🔵 BLUE | Loadzone EK61 |
-| FARP FK24 | 🔵 BLUE | Loadzone FK24 |
-| FARP LP87 | 🔵 BLUE | Loadzone LP87 |
-| FARP LP52 | 🔵 BLUE | Loadzone LP52 |
-| FARP LP15 | 🔵 BLUE | Loadzone LP15 |
-| FARP KQ61 | 🔵 BLUE | Loadzone KQ61 |
-
----
-
-### ⚪ Neutral Zones
-
-| Zone | Type |
-| :--- | :--- |
-| FARP GJ35 | FARP |
-| FARP GJ21 | FARP |
-| Neutral Factory | Factory |
-
----
+All other bases are **closed**. Players who spawn or land there are moved to spectators. Load zones at closed bases do not work.
 
 ### Factories
 
-| Factory | Starting Owner |
-| :--- | :--- |
-| Red Factory 1 | 🔴 RED |
-| Red Factory 2 | 🔴 RED |
-| Blue Factory 1 | 🔵 BLUE |
-| Blue Factory 2 | 🔵 BLUE |
-| Neutral Factory | ⚪ NEUTRAL |
+**Blue Factory 1** and **Red Factory 1** stay with their side on every map. The factory on the active map pays whoever takes it.
 
-Each coalition begins with **2 factories** generating income. The neutral factory is available for capture.
+### What Carries Over
+
+| | Restart during a battle | After a map is won | After the campaign is won |
+| :--- | :--- | :--- | :--- |
+| Coalition money, warehouse stock, player scores | kept | kept | reset |
+| Zone owners, units, CTLD units and crates | kept | start clean | start clean |
+
+CTLD purchases that were not delivered are lost at every restart.
 
 ---
 
@@ -121,8 +71,8 @@ All airport warehouses are capped at **250 units per weapon type**. Weapons will
 
 ### FOX-3 Missiles (AIM-120C / R-77)
 FOX-3 missiles are available at your coalition's **Main Base** only:
-- 🔴 RED — **Anapa-Vityazevo**
-- 🔵 BLUE — **Tbilisi-Lochini**
+- 🔵 BLUE — **Anapa-Vityazevo**
+- 🔴 RED — **Tbilisi-Lochini**
 
 ### AWACS
 Both **AWACS-BLUE** and **AWACS-RED** are managed directly by the mission and will be active at mission start. They are **not** spawned or controlled through the logistics/persistence system — do not attempt to interact with them via CTLD or the F10 menu.
@@ -299,7 +249,7 @@ Charged when taking off from any **Forward Base** (FOB, MOB, FARP). The fee is *
 
 **Landing in the field** (more than 3 km from any airbase or FARP) does not end the sortie: no new aircraft fee is charged when you leave, and the fee you already paid is refunded once you land at a base.
 
-**Main Base takeoffs are free** (Anapa-Vityazevo for RED, Tbilisi-Lochini for BLUE).
+**Main Base takeoffs are free** (Anapa-Vityazevo for BLUE, Tbilisi-Lochini for RED), and so are takeoffs from your forward base.
 
 | Aircraft Category | Fee | Examples |
 | :--- | :--- | :--- |
@@ -529,10 +479,10 @@ Aircraft losses **do not** cost the coalition bank. The only personal consequenc
 ### Zone Control & Victory Conditions
 - **Zone Status Display:** The current status of all zones (RED, BLUE, CONTESTED, NEUTRAL) is displayed in-game after any ownership change.
 - **Contested Zones:** If units from both RED and BLUE coalitions are present in a zone, it becomes **CONTESTED** (yellow on the map) and cannot be captured until one side clears out the other.
-- **MOB Victory Countdown:** When one coalition captures **all 6 MOBs** on the map, a **5-minute (300 second) victory countdown** begins.
-    - A warning message is broadcast to all players indicating which side controls all MOBs and the time remaining.
-    - **To prevent defeat:** The opposing coalition must recapture at least one MOB before the countdown expires.
-    - **Victory:** If the dominating coalition holds all 6 MOBs until the countdown completes, they win the mission.
+- **Map Win Countdown:** When one coalition holds **every airbase and FARP on the active map**, a **5-minute countdown** begins, and all players are told.
+    - **To prevent defeat:** Retake or contest one of them before it ends.
+    - **After the win:** Zone ownership is frozen. The next mission start opens the next map, or a new campaign.
+- **Campaign Status:** The F10 menu shows the active map and how many bases each side holds.
 
 ---
 
@@ -541,4 +491,5 @@ To take control of an Airbase, FARP, or Factory, teams must adhere to the follow
 - **Minimum Presence:** At least **4 troops or units** must cross into the objective zone to initiate a capture.
 - **Uncontested Capture:** If no opposition forces are present in the zone, the zone will change hands to the capturing coalition.
 - **Contested State:** If enemy presence enters the zone while you are capturing or holding it, the objective becomes **contested** and cannot change hands until cleared.
+- **Surrender:** If **3 or fewer** units of one side are left in an airbase or FARP zone against **10 or more** enemy ground units and helicopters, the troops among them surrender and are removed. Larger forces fight on.
 - **Garrison Requirement:** Coalitions are required to keep **at least 1 unit** inside the zone at all times. If left completely empty, the zone will revert to a **neutral** state.

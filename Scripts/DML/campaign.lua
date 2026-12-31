@@ -1,0 +1,343 @@
+--[[
+campaign.lua
+Splits the mission into a chain of maps and moves the front along it.
+
+The first and last map are the two sides' home bases. Battles are fought on the
+maps between them. A side that holds every airbase and FARP on the active map long
+enough wins it (cfxOwnedZones runs that check) and the front moves one map: up the
+chain for Blue, down for Red. When it reaches a home base the campaign is over.
+Nothing restarts by itself. The next mission start opens the next map.
+
+LOAD ORDER
+  dcsCommon, cfxZones, persistence, campaign, and only then every other DML script.
+  Closed zones lose their 'owner' property here, before cfxOwnedZones collects it.
+
+WITHOUT A "campaignConfig" ZONE this script does nothing, and the whole map stays
+open with the old rules.
+
+MISSION EDITOR SETUP
+  Every zone with an 'owner' property also needs:
+    campaignMap   the map it belongs to, 1 to lastMap
+    owner         its owner at the start of the battle on that map
+  Zones on the first and last map are open on every map and can't be captured.
+
+  Trigger zone "campaignConfig":
+    startMap      map on which a new campaign starts        (default 3)
+    lastMap       number of maps; the last is Red's home    (default 5)
+    forward<N>Red, forward<N>Blue
+                  zones, separated by commas, that serve as an extra home base for
+                  that side while map N is fought. Example: forward3Blue = Sochi-Adler
+    supplyRed, supplyBlue
+                  late-activated groups placed at a side's FARPs when a battle
+                  starts  (default FARP_logistics_red, FARP_logistics_blue)
+    supplyDistance  metres from the zone centre to those groups (default 115)
+
+WHAT CARRIES OVER AFTER A MAP IS WON
+  bank, cfxPlayerScore and the warehouse file. After a campaign win: nothing.
+--]]
+
+campaign = {}
+campaign.version = "1.0.0"
+campaign.requiredLibs = { "dcsCommon", "cfxZones", "persistence" }
+campaign.carryOver = { bank = true, cfxPlayerScore = true }
+campaign.baseSearchRadius = 5000 -- metres from a zone centre to its airbase
+
+campaign.active = false      -- true once a campaignConfig zone was found
+campaign.map = nil           -- the map being fought
+campaign.nextMap = nil       -- set when this map has been won
+campaign.over = false        -- true after this map was won, whatever comes next
+campaign.zones = {}          -- [zone] = "battle" | "fixed" | "closed", bases and factories
+campaign.airbases = {}       -- [zone] = DCS airbase
+campaign.closedAirbases = {} -- [lower case airbase name] = true
+campaign.supplies = {}       -- [zone name] = { group, side, point }
+
+local SIDE_NAME = { "REDFORCE", "BLUEFORCE" }
+
+local function say(text, seconds)
+    trigger.action.outText(text, seconds or 30)
+    env.info("campaign: " .. text)
+end
+
+local function setProperty(theZone, key, value) -- value nil removes the property
+    local list = {}
+    for _, p in ipairs(theZone.properties) do
+        if dcsCommon.trim(p.key):lower() ~= key:lower() then list[#list + 1] = p end
+    end
+    if value then list[#list + 1] = { key = key, value = value } end
+    theZone.properties = list -- a new table, so that env.mission stays as it was
+end
+
+local function isLoadzone(theZone) return theZone.name:sub(1, 9) == "Loadzone " end
+local function isBase(theZone) return theZone:getStringFromZoneProperty("zoneType", "") ~= "" end -- factories have no type
+
+-- ---- setup ------------------------------------------------------------------
+
+function campaign.readConfigZone(theZone)
+    campaign.lastMap = theZone:getNumberFromZoneProperty("lastMap", 5)
+    campaign.startMap = theZone:getNumberFromZoneProperty("startMap", 3)
+    campaign.supplyTemplates = {
+        theZone:getStringFromZoneProperty("supplyRed", "FARP_logistics_red"),
+        theZone:getStringFromZoneProperty("supplyBlue", "FARP_logistics_blue"),
+    }
+    campaign.supplyDistance = theZone:getNumberFromZoneProperty("supplyDistance", 115)
+    campaign.config = theZone
+end
+
+function campaign.isBattleMap(n)
+    return type(n) == "number" and n > 1 and n < campaign.lastMap and n == math.floor(n)
+end
+
+--- Work out which map this is, and what of the save may be used on it.
+function campaign.loadData()
+    campaign.map = campaign.startMap
+    if not persistence.active then
+        say("+++campaign: saving is off, so a win will not be remembered.")
+        return
+    end
+    local saved = persistence.getSavedDataForModule("campaign")
+    if saved and saved.nextMap and campaign.isBattleMap(tonumber(saved.nextMap)) then
+        campaign.map = tonumber(saved.nextMap)
+    elseif saved and campaign.isBattleMap(tonumber(saved.map)) then
+        campaign.map = tonumber(saved.map)
+        campaign.savedSupplies = saved.supplies or {}
+        return -- same battle, use the whole save
+    elseif not next(persistence.missionData or {}) then
+        return -- nothing was saved
+    end
+    -- A new battle. This also covers a save from before the campaign existed.
+    for name in pairs(persistence.missionData) do
+        if not campaign.carryOver[name] then persistence.missionData[name] = nil end
+    end
+    persistence.newBattle = true -- for scripts that keep their own files
+end
+
+--- Zones named in campaignConfig as forward bases on the current map: [zone] = side
+function campaign.readForwardBases()
+    local found = {}
+    for side, colour in ipairs({ "Red", "Blue" }) do
+        local list = campaign.config:getStringFromZoneProperty("forward" .. campaign.map .. colour, "")
+        for name in list:gmatch("[^,]+") do
+            local theZone = cfxZones.getZoneByName(dcsCommon.trim(name))
+            if theZone then found[theZone] = side
+            else say("+++campaign: WARNING - forward base <" .. name .. "> does not exist.") end
+        end
+    end
+    return found
+end
+
+--- Decide for every owned zone whether it is fought over, fixed or closed.
+function campaign.sortZones()
+    local forward, bases = campaign.readForwardBases(), 0
+    for _, theZone in pairs(cfxZones.zones) do
+        if isLoadzone(theZone) then
+            setProperty(theZone, "owner") -- load zones are never captured
+        elseif theZone:hasProperty("owner") then
+            local map = theZone:getNumberFromZoneProperty("campaignMap", 0)
+            if map < 1 or map > campaign.lastMap then
+                say("+++campaign: WARNING - zone <" .. theZone.name .. "> has no valid campaignMap and is closed.")
+            end
+            theZone.campaignBase = isBase(theZone)
+            if map == 1 or map == campaign.lastMap then
+                campaign.zones[theZone] = "fixed"
+            elseif forward[theZone] and map ~= campaign.map then
+                campaign.zones[theZone] = "fixed"
+                theZone.owner = forward[theZone]
+                setProperty(theZone, "owner", theZone.owner == 1 and "red" or "blue")
+                setProperty(theZone, "zoneType", "Main Base")
+            elseif map == campaign.map then
+                campaign.zones[theZone] = "battle"
+                if theZone.campaignBase then bases = bases + 1 end
+            else
+                campaign.zones[theZone] = "closed"
+                theZone.owner = 0
+                for _, key in ipairs({ "owner", "masterOwner", "income", "scoreSafe", "garrison" }) do
+                    setProperty(theZone, key)
+                end
+                theZone.masterOwner = nil
+            end
+            if campaign.zones[theZone] == "fixed" then setProperty(theZone, "unbeatable", "yes") end
+        end
+    end
+    if bases == 0 then
+        say("+++campaign: WARNING - no airbase or FARP has campaignMap " .. campaign.map .. ". Nobody can win this map.")
+    end
+end
+
+--- Tie each base zone to the DCS airbase it covers. Zone names don't always match
+--- the airbase names, so go by position.
+function campaign.findAirbases()
+    for theZone, state in pairs(campaign.zones) do
+        if theZone.campaignBase then
+            local best, bestDist = nil, campaign.baseSearchRadius
+            for _, ab in pairs(world.getAirbases()) do
+                local isShip = ab.getDesc and (ab:getDesc() or {}).category == Airbase.Category.SHIP
+                local dist = dcsCommon.dist(theZone:getPoint(), ab:getPoint())
+                if not isShip and dist < bestDist then best, bestDist = ab, dist end
+            end
+            if best then
+                campaign.airbases[theZone] = best
+                if state == "closed" then campaign.closedAirbases[best:getName():lower()] = true end
+                if not theZone:hasProperty("controlsAirport") then
+                    setProperty(theZone, "controlsAirport", best:getName())
+                end
+            else
+                env.warning("campaign: no airbase found near zone " .. theZone.name)
+            end
+        end
+    end
+end
+
+-- ---- questions the other scripts ask --------------------------------------------
+
+function campaign.countsForWin(theZone)
+    return campaign.zones[theZone] == "battle" and theZone.campaignBase
+end
+
+function campaign.isClosedAirbase(name)
+    return campaign.active and campaign.closedAirbases[name:lower()] == true
+end
+
+--- Names of the "Loadzone ..." zones whose nearest base is open, sorted.
+function campaign.openLoadzones()
+    local open = {}
+    for _, theZone in pairs(cfxZones.zones) do
+        if isLoadzone(theZone) then
+            local state, bestDist = nil, math.huge
+            for base, itsState in pairs(campaign.zones) do
+                local dist = dcsCommon.dist(theZone:getPoint(), base:getPoint())
+                if base.campaignBase and dist < bestDist then state, bestDist = itsState, dist end
+            end
+            if state and state ~= "closed" then open[#open + 1] = theZone.name end
+        end
+    end
+    table.sort(open)
+    return open
+end
+
+-- ---- airbases --------------------------------------------------------------------
+
+--- Give the airbase of a zone to the zone's owner. Neutral, contested and closed: to nobody.
+function campaign.setAirbaseSide(theZone)
+    local ab = campaign.airbases[theZone]
+    if not ab then return end
+    local side = (theZone.owner == 1 or theZone.owner == 2) and theZone.owner or 0
+    local ok, err = pcall(function()
+        ab:autoCapture(false)
+        ab:setCoalition(side)
+    end)
+    if not ok then env.warning("campaign: cannot set the side of " .. ab:getName() .. ": " .. tostring(err)) end
+end
+
+--- cfxOwnedZones calls this once its zones have their starting or saved owners.
+function campaign.ownersReady()
+    for theZone in pairs(campaign.airbases) do campaign.setAirbaseSide(theZone) end
+    cfxOwnedZones.addCallBack(function(theZone, newOwner)
+        theZone.owner = newOwner
+        campaign.setAirbaseSide(theZone)
+    end)
+    timer.scheduleFunction(campaign.placeSupplies, {}, timer.getTime() + 0.5) -- Moose loads later
+end
+
+-- ---- FARP supply trucks ---------------------------------------------------------------
+
+function campaign.spawnSupply(name, side, point)
+    local ok, group = pcall(function()
+        local template = campaign.supplyTemplates[side]
+        return SPAWN:NewWithAlias(template, template .. "_" .. name):SpawnFromVec2(point)
+    end)
+    if ok and group then
+        campaign.supplies[name] = { group = group, side = side, point = point }
+    else
+        env.warning("campaign: no supply trucks at " .. name .. ": " .. tostring(group))
+    end
+end
+
+function campaign.placeSupplies()
+    if campaign.savedSupplies then
+        for name, s in pairs(campaign.savedSupplies) do campaign.spawnSupply(name, s.side, s.point) end
+        return
+    end
+    for theZone, state in pairs(campaign.zones) do
+        local side = theZone.owner
+        if state == "battle" and theZone.zoneType == "FARP" and (side == 1 or side == 2) then
+            local p = theZone:getPoint()
+            campaign.spawnSupply(theZone.name, side, { x = p.x, y = p.z + campaign.supplyDistance })
+        end
+    end
+end
+
+-- ---- winning -----------------------------------------------------------------------------
+
+--- A side held the whole map long enough. Counts once per mission.
+function campaign.mapWon(side)
+    if campaign.over then return end
+    campaign.over = true
+    cfxOwnedZones.frozen = true
+    local target = campaign.map + (side == 2 and 1 or -1)
+    local text = "*** " .. SIDE_NAME[side] .. " WINS MAP " .. campaign.map .. "! ***\n\n"
+    if campaign.isBattleMap(target) then
+        campaign.nextMap = target
+        text = text .. "The next mission start opens map " .. target .. ".\n"
+            .. "Money, warehouse stock and player scores carry over.\n"
+            .. "Units, CTLD crates and purchases not yet delivered do not."
+    else
+        persistence.freshMaker = true -- stays set, so later saves in this mission carry it too
+        text = "*** " .. SIDE_NAME[side] .. " WINS THE CAMPAIGN! ***\n\n"
+            .. "The next mission start begins a new campaign on map " .. campaign.startMap .. "."
+    end
+    if persistence.active then persistence.doSaveMission()
+    else text = text .. "\n\nWARNING: saving is off, so this result will be lost." end
+    say(text, 60)
+    trigger.action.outSound(cfxOwnedZones.victorySound)
+end
+
+function campaign.saveData()
+    local supplies = {}
+    for name, s in pairs(campaign.supplies) do
+        if s.group:IsAlive() then supplies[name] = { side = s.side, point = s.point } end
+    end
+    return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies }
+end
+
+function campaign.showStatus()
+    local held, total = { 0, 0 }, 0
+    for theZone in pairs(campaign.zones) do
+        if campaign.countsForWin(theZone) then
+            total = total + 1
+            if held[theZone.owner] then held[theZone.owner] = held[theZone.owner] + 1 end
+        end
+    end
+    trigger.action.outText("CAMPAIGN: map " .. campaign.map .. " of " .. campaign.lastMap
+        .. "\nBases and FARPs held: Blue " .. held[2] .. ", Red " .. held[1] .. ", of " .. total
+        .. "\nHold all " .. total .. " to win the map.", 20)
+end
+
+-- ---- start ----------------------------------------------------------------------------------
+
+function campaign.start()
+    if not dcsCommon.libCheck("campaign", campaign.requiredLibs) then return false end
+    local theZone = cfxZones.getZoneByName("campaignConfig")
+    if not theZone then return true end -- no campaign in this mission
+    if cfxOwnedZones then
+        say("+++campaign: must load before cfxOwnedZones. The campaign is OFF and the whole map is open.", 60)
+        return true
+    end
+    campaign.readConfigZone(theZone)
+    if not campaign.isBattleMap(campaign.startMap) then
+        say("+++campaign: startMap must lie between 1 and lastMap. The campaign is OFF.", 60)
+        return true
+    end
+    campaign.active = true
+    campaign.loadData()
+    persistence.registerModule("campaign", { persistData = campaign.saveData })
+    campaign.sortZones()
+    campaign.findAirbases()
+    missionCommands.addCommand("Campaign Status", nil, campaign.showStatus)
+    say("campaign v" .. campaign.version .. ": map " .. campaign.map .. " of " .. campaign.lastMap .. ".")
+    return true
+end
+
+if not campaign.start() then
+    trigger.action.outText("campaign aborted: missing libraries", 30)
+    campaign = nil
+end

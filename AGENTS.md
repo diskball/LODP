@@ -16,11 +16,12 @@
 Mission Start
   ↓ [dcsCommon] Initialize utilities & mission IDs
   ↓ [cfxZones] Read zones from mission editor  
+  ↓ [persistence] Load saved mission state
+  ↓ [campaign] Pick the active map, close all other zones
   ↓ [cfxMX] Index groups, units, players
   ↓ [bank] Open coalition accounts
   ↓ [cfxOwnedZones] Initialize zone ownership
   ↓ [income] Start income ticker  
-  ↓ [persistence] Load saved mission state
   ↓ [unitPersistence] Restore unit positions
   ↓ [commander] Load pathfinding zones
   ↓ [CTLD] Initialize helicopter cargo system
@@ -33,11 +34,12 @@ Mission Start
 | [dcsCommon.lua](l10n/DEFAULT/dcsCommon.lua) | Foundational utilities (v3.3.2) | Group/unit lookups, formation management, DCS API patches |
 | [cfxZones.lua](l10n/DEFAULT/cfxZones.lua) | Zone management OOP system (v4.5.4) | `dmlZone` class, circular/polygonal support, zone properties |
 | [cfxMX.lua](l10n/DEFAULT/cfxMX.lua) | Mission data decoder (v4.1.0) | Accesses mission editor structure, coalition/group/unit indexing |
-| [cfxOwnedZones_modified.lua](l10n/DEFAULT/cfxOwnedZones_modified.lua) | Territory ownership tracking (v2.5.3) | Coalition capture states, contested/neutral handling, victory conditions |
+| [cfxOwnedZones_modified.lua](l10n/DEFAULT/cfxOwnedZones_modified.lua) | Territory ownership tracking (v2.6.0) | Coalition capture states, contested/neutral handling, victory conditions |
 | [bank.lua](l10n/DEFAULT/bank.lua) | Coalition fund management (v1.0.0) | Zone-based configuration via `bankConfig` trigger zone |
 | [income.lua](l10n/DEFAULT/income.lua) | Territory-based income generation (v0.9.8) | Deposits into bank, configurable via `incomeConfig` zone |
 | [commander.lua](l10n/DEFAULT/commander.lua) | Group automation & pathfinding (v2.0.1) | Road/offroad routing, formation support, `CommanderConfig` zone |
 | [persistence.lua](l10n/DEFAULT/persistence.lua) | Mission state serialization (v3.1.0) | Module registry, save/load callbacks, version checking |
+| [campaign.lua](l10n/DEFAULT/campaign.lua) | Five-map campaign (v1.0.0) | Decides which zones are open, moves the front after a map win, `campaignConfig` zone |
 | [unitPersistence.lua](l10n/DEFAULT/unitPersistence.lua) | Unit state persistence (v2.0.1) | Ground/air/ship unit restoration across server restarts |
 | [CTLD & Menus.lua](l10n/DEFAULT/CTLD%20&%20Menus.lua) | Moose CTLD helicopter cargo system | Cargo loading/dropping, zone-based configuration |
 | [Moose_ (2).lua](l10n/DEFAULT/Moose_%20(2).lua) | Moose framework (March 2026) | Dynamic module loading via `Scripts/Moose/Modules.lua` |

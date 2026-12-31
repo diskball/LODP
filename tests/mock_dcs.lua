@@ -82,7 +82,8 @@ local U, G = {}, {}
 U.__index, G.__index = U, G
 function U:getName() return self.name end
 function U:isExist() return self.alive end
-function U:isActive() return self.alive end
+function U:isActive() return self.alive and not self.late end
+function U:destroy() self.alive = false end
 function U:getLife() return self.alive and 10 or 0 end
 function U:getPoint() return { x = self.x, y = 0, z = self.z } end
 function U:getPosition() return { p = self:getPoint(), x = { x = 1, y = 0, z = 0 }, y = { x = 0, y = 1, z = 0 }, z = { x = 0, y = 0, z = 1 } } end
@@ -129,6 +130,9 @@ function M.addAirbase(name, x, z, side)
     function ab:getPoint() return { x = x, y = 0, z = z } end
     function ab:getCoalition() return self.side end
     function ab:getID() return 1 end
+    function ab:setCoalition(s) self.side = s end
+    function ab:autoCapture(on) self.auto = on end
+    function ab:getDesc() return { category = 0 } end
     airbases[#airbases + 1] = ab
     return ab
 end
@@ -140,7 +144,8 @@ Unit.Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND_UNIT = 2, SHIP = 3, STRUC
 Group.Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND = 2, SHIP = 3, TRAIN = 4 }
 Unit.getByName = function(n) local u = units[n]; if u and u.alive then return u end end
 Unit.isExist = function(u) return u ~= nil and u.alive end
-Group.getByName = function(n) local g = groups[n]; if g and g:isExist() then return g end end
+local function groupByName(n) local g = groups[n]; if g and g:isExist() then return g end end
+Group.getByName = groupByName
 Group.isExist = function(g) return g ~= nil and g:getSize() > 0 end
 StaticObject = { getByName = function() end, Category = enum() }
 Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end }, { Category = enum() }, {}, enum(), {}
@@ -230,7 +235,8 @@ function M.reset()
     M.now, M.handlers, queue, flags = 0, {}, {}, {}
     units, groups = {}, {}
     for i = #airbases, 1, -1 do airbases[i] = nil end
-    persistence, bank, cfxOwnedZones = nil, nil, nil
+    persistence, bank, cfxOwnedZones, campaign, cfxPlayerScore, unitPersistence = nil, nil, nil, nil, nil, nil
+    Group.getByName = groupByName -- dcsCommon wraps it each time it loads
 end
 
 function M.load(...)

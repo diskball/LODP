@@ -1,5 +1,5 @@
 cfxOwnedZones = {}
-cfxOwnedZones.version = "2.5.4"
+cfxOwnedZones.version = "2.6.0"
 cfxOwnedZones.verbose = false 
 cfxOwnedZones.announcer = true 
 cfxOwnedZones.name = "cfxOwnedZones" 
@@ -71,6 +71,10 @@ cfxOwnedZones.name = "cfxOwnedZones"
         units present is kept by its current owner instead of going neutral.
         Previously the no-units case always flipped a zone to neutral, ignoring
         numKeep. Zones with numKeep >= 1 are unchanged.
+2.6.0 - campaign.lua support: a win needs every airbase and FARP on the active map,
+        ends the battle and freezes the zones
+      - surrender: a few troops facing a large enemy force in the same zone give up
+        (surrenderMax, surrenderEnemies)
 
 --]]--
 cfxOwnedZones.requiredLibs = {
@@ -88,6 +92,8 @@ cfxOwnedZones.blueVictoryTimer = nil -- timer for blue victory countdown
 cfxOwnedZones.redVictoryTimer = nil -- timer for red victory countdown
 cfxOwnedZones.restoreHold = 30 -- seconds after a restore in which zones keep their saved owner
 cfxOwnedZones.victoryCountdown = 300 -- seconds (5 minutes default) 
+cfxOwnedZones.frozen = false -- true once a campaign map is won: owners no longer change
+cfxOwnedZones.baseWord = "MOB" -- what a win needs, for messages
 
 -- *** EXTENTDS ZONES *** --
  
@@ -159,7 +165,9 @@ end
 
 function cfxOwnedZones.checkBlueVictory()
 	-- Called after victory countdown expires
-	if cfxOwnedZones.sideOwnsMOBs(2) then
+	if cfxOwnedZones.sideOwnsMOBs(2) and campaign and campaign.active then
+		campaign.mapWon(2)
+	elseif cfxOwnedZones.sideOwnsMOBs(2) then
 		-- BLUE still holds all MOBs - VICTORY!
 		local victoryMsg = "========================================\n"
 		victoryMsg = victoryMsg .. "                                        \n"
@@ -180,7 +188,9 @@ end
 
 function cfxOwnedZones.checkRedVictory()
 	-- Called after victory countdown expires
-	if cfxOwnedZones.sideOwnsMOBs(1) then
+	if cfxOwnedZones.sideOwnsMOBs(1) and campaign and campaign.active then
+		campaign.mapWon(1)
+	elseif cfxOwnedZones.sideOwnsMOBs(1) then
 		-- RED still holds all MOBs - VICTORY!
 		local victoryMsg = "========================================\n"
 		victoryMsg = victoryMsg .. "                                        \n"
@@ -253,6 +263,7 @@ end
 function cfxOwnedZones.verifyNeutralAirports()
 	-- Ensures that neutral zones always have their airports deactivated for both coalitions
 	-- This is called periodically to maintain consistency and prevent slot access during neutral state
+	if campaign and campaign.active then return end -- campaign.lua sets the airbases itself
 	for idx, theZone in pairs(cfxOwnedZones.zones) do
 		if (theZone.owner == 0 or theZone.owner == 3) and theZone.controlsAirport and theZone.controlsAirport ~= "none" then
 			-- This zone is neutral or contested - verify airport is deactivated
@@ -517,7 +528,7 @@ function cfxOwnedZones.zoneConquered(aZone, theSide, formerOwner) -- 0 = neutral
 	-- update map
 	
 	-- CUSTOM: Handle airport control based on zone ownership
-	if aZone.controlsAirport and aZone.controlsAirport ~= "none" then
+	if aZone.controlsAirport and aZone.controlsAirport ~= "none" and not (campaign and campaign.active) then
 		local airportName = aZone.controlsAirport
 		local status, err = pcall(function()
 			local airport = AIRBASE:FindByName(airportName)
@@ -554,6 +565,7 @@ function cfxOwnedZones.update()
 	-- in group, and if inside, count the entire group as inside 
 	-- new. unit counting update 
 	cfxOwnedZones.updateSchedule = timer.scheduleFunction(cfxOwnedZones.update, {}, timer.getTime() + 1/cfxOwnedZones.ups)
+	if cfxOwnedZones.frozen then return end
 	if cfxOwnedZones.holdUntil and timer.getTime() < cfxOwnedZones.holdUntil then return end 
 	-- iterate all groups and their units to count how many 
 	-- units are in each zone, also count how many zones each side has
@@ -587,6 +599,8 @@ function cfxOwnedZones.update()
 	if cfxOwnedZones.fixWingCap then 
 		allBlue = dcsCommon.combineTables(allBlue, coalition.getGroups(2, Group.Category.AIRPLANE)) 
 	end
+	
+	local surrenderUnits = nil -- collected once per update, and only if a zone needs it
 	
 	-- WARNING: we only proc ownedZones, NOT airfield nor FARP or other
 	for idz, theZone in pairs(cfxOwnedZones.zones) do 
@@ -707,6 +721,13 @@ function cfxOwnedZones.update()
 			-- zone has master owner, no counting done 
 		end 
 		
+		-- a few troops facing a large force give up 
+		local gaveUp = nil 
+		if cfxOwnedZones.mightSurrender(theZone) then 
+			surrenderUnits = surrenderUnits or cfxOwnedZones.collectSurrenderUnits()
+			gaveUp = cfxOwnedZones.checkSurrender(theZone, surrenderUnits)
+		end
+		
 		if theZone.unbeatable then -- Parker Lewis can't lose. Neither this zone.
 			newOwner = lastOwner 
 		end
@@ -719,7 +740,7 @@ function cfxOwnedZones.update()
 			newOwner = theZone:getCoalition() -- theZone.masterOwner.owner
 		elseif theZone.numRed < 1 and theZone.numBlue < 1 then
 			-- NO UNITS HERE
-			if (lastOwner == 1 or lastOwner == 2) and theZone.numKeep <= 0 then
+			if (lastOwner == 1 or lastOwner == 2) and lastOwner ~= gaveUp and theZone.numKeep <= 0 then
 				-- numKeep == 0: an owned zone is held even with no units present
 				newOwner = lastOwner
 			else
@@ -803,15 +824,15 @@ function cfxOwnedZones.update()
 			local seconds = cfxOwnedZones.victoryCountdown % 60
 			local timeStr = minutes .. ":" .. string.format("%02d", seconds)
 			local mobTotal = 0
-			for _ in pairs(cfxOwnedZones.mobZones or {}) do mobTotal = mobTotal + 1 end
-			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " MOBs" or "ALL ZONES"
+			for _ in pairs(cfxOwnedZones.winZones or {}) do mobTotal = mobTotal + 1 end
+			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " " .. cfxOwnedZones.baseWord .. "s" or "ALL ZONES"
 
 			local warningMsg = "========================================\n"
 			warningMsg = warningMsg .. "   BLUEFORCE TOTAL DOMINATION!\n"
 			warningMsg = warningMsg .. "========================================\n\n"
 			warningMsg = warningMsg .. mobLabel .. " HAVE BEEN CAPTURED!\n\n"
 			warningMsg = warningMsg .. "REDFORCE - YOU HAVE " .. timeStr .. " TO RESPOND!\n\n"
-			warningMsg = warningMsg .. "Recapture a MOB or eliminate enemy forces\n"
+			warningMsg = warningMsg .. "Recapture a " .. cfxOwnedZones.baseWord .. " or eliminate enemy forces\n"
 			warningMsg = warningMsg .. "to prevent total defeat!\n\n"
 			warningMsg = warningMsg .. "*** FAILURE TO ACT WILL RESULT IN DEFEAT! ***"
 
@@ -837,15 +858,15 @@ function cfxOwnedZones.update()
 			local seconds = cfxOwnedZones.victoryCountdown % 60
 			local timeStr = minutes .. ":" .. string.format("%02d", seconds)
 			local mobTotal = 0
-			for _ in pairs(cfxOwnedZones.mobZones or {}) do mobTotal = mobTotal + 1 end
-			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " MOBs" or "ALL ZONES"
+			for _ in pairs(cfxOwnedZones.winZones or {}) do mobTotal = mobTotal + 1 end
+			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " " .. cfxOwnedZones.baseWord .. "s" or "ALL ZONES"
 
 			local warningMsg = "========================================\n"
 			warningMsg = warningMsg .. "   REDFORCE TOTAL DOMINATION!\n"
 			warningMsg = warningMsg .. "========================================\n\n"
 			warningMsg = warningMsg .. mobLabel .. " HAVE BEEN CAPTURED!\n\n"
 			warningMsg = warningMsg .. "BLUEFORCE - YOU HAVE " .. timeStr .. " TO RESPOND!\n\n"
-			warningMsg = warningMsg .. "Recapture a MOB or eliminate enemy forces\n"
+			warningMsg = warningMsg .. "Recapture a " .. cfxOwnedZones.baseWord .. " or eliminate enemy forces\n"
 			warningMsg = warningMsg .. "to prevent total defeat!\n\n"
 			warningMsg = warningMsg .. "*** FAILURE TO ACT WILL RESULT IN DEFEAT! ***"
 
@@ -869,7 +890,7 @@ function cfxOwnedZones.update()
 		if cfxOwnedZones.blueVictoryTimer then
 			timer.removeFunction(cfxOwnedZones.blueVictoryTimer)
 			cfxOwnedZones.blueVictoryTimer = nil
-			trigger.action.outText("*** REDFORCE has retaken a MOB! BLUEFORCE victory countdown CANCELLED! ***", 20)
+			trigger.action.outText("*** REDFORCE has retaken a " .. cfxOwnedZones.baseWord .. "! BLUEFORCE victory countdown CANCELLED! ***", 20)
 		end
 	end
 	if cfxOwnedZones.hasAllRed and not cfxOwnedZones.sideOwnsMOBs(1) then
@@ -877,7 +898,7 @@ function cfxOwnedZones.update()
 		if cfxOwnedZones.redVictoryTimer then
 			timer.removeFunction(cfxOwnedZones.redVictoryTimer)
 			cfxOwnedZones.redVictoryTimer = nil
-			trigger.action.outText("*** BLUEFORCE has retaken a MOB! REDFORCE victory countdown CANCELLED! ***", 20)
+			trigger.action.outText("*** BLUEFORCE has retaken a " .. cfxOwnedZones.baseWord .. "! REDFORCE victory countdown CANCELLED! ***", 20)
 		end
 	end
 	
@@ -894,10 +915,77 @@ function cfxOwnedZones.sideOwnsAll(theSide, useAllManaged)
 	return true
 end
 
--- Victory check: only MOB zones must be captured.
+--
+-- S U R R E N D E R 
+--
+
+-- Cheap first look: does either side have few enough units here?
+function cfxOwnedZones.mightSurrender(theZone)
+	if theZone.unbeatable or theZone.masterOwner then return false end 
+	if theZone.zoneType == "" then return false end -- factories
+	local limit = cfxOwnedZones.surrenderMax
+	return (theZone.numRed > 0 and theZone.numRed <= limit)
+		or (theZone.numBlue > 0 and theZone.numBlue <= limit)
+end
+
+-- All ground units and helicopters, by side. Late-activated groups are not there yet. 
+function cfxOwnedZones.collectSurrenderUnits()
+	local all = {{}, {}}
+	for side = 1, 2 do 
+		for _, cat in ipairs({Group.Category.GROUND, Group.Category.HELICOPTER}) do 
+			for _, aGroup in pairs(coalition.getGroups(side, cat) or {}) do 
+				for _, theUnit in pairs(aGroup:getUnits() or {}) do 
+					if theUnit:isActive() and theUnit:getLife() >= 1 then 
+						table.insert(all[side], {unit = theUnit, ground = cat == Group.Category.GROUND})
+					end
+				end
+			end
+		end
+	end
+	return all 
+end
+
+-- If at most surrenderMax units of one side share the zone with at least
+-- surrenderEnemies of the other, the ground units among them are removed.
+-- Returns the side that gave up, or nil. Vehicles driven by a player stay.
+function cfxOwnedZones.checkSurrender(theZone, allUnits)
+	local inside = {{}, {}}
+	for side = 1, 2 do 
+		for _, entry in ipairs(allUnits[side]) do 
+			-- units that surrendered in another zone during this update are gone 
+			if entry.unit:isExist() and theZone:unitInZone(entry.unit) then 
+				table.insert(inside[side], entry)
+			end
+		end
+	end
+	for side = 1, 2 do 
+		local few, many = #inside[side], #inside[3 - side]
+		if few > 0 and few <= cfxOwnedZones.surrenderMax and many >= cfxOwnedZones.surrenderEnemies and many > few then 
+			local removed = 0
+			for _, entry in ipairs(inside[side]) do 
+				if entry.ground and not entry.unit:getPlayerName() then 
+					entry.unit:destroy()
+					removed = removed + 1
+				end
+			end
+			if removed > 0 then 
+				trigger.action.outText(cfxOwnedZones.side2name(side) .. " troops at " .. theZone.name
+					.. " have surrendered: " .. few .. " against " .. many .. ".", 30)
+				if side == 1 then theZone.numRed = math.max(0, theZone.numRed - removed)
+				else theZone.numBlue = math.max(0, theZone.numBlue - removed) end
+				return side 
+			end
+		end
+	end
+	return nil 
+end
+
+-- Victory check: only the zones in winZones must be captured. Those are the MOBs, or
+-- in a campaign every airbase and FARP on the active map.
 -- Falls back to sideOwnsAll if no MOBs are configured (backwards-compatible).
 function cfxOwnedZones.sideOwnsMOBs(theSide)
-	local mobs = cfxOwnedZones.mobZones
+	local mobs = cfxOwnedZones.winZones
+	if campaign and campaign.active and not next(mobs) then return false end
 	if not mobs or next(mobs) == nil then
 		return cfxOwnedZones.sideOwnsAll(theSide)
 	end
@@ -1156,6 +1244,9 @@ function cfxOwnedZones.readConfigZone(theZone)
 		cfxOwnedZones.totalOwnedZones = theZone:getStringFromZoneProperty("totalZones#", "*<cfxnone>")
 	end
 	cfxOwnedZones.freshAfterWin = theZone:getBoolFromZoneProperty("freshAfterWin", true)
+	-- surrender: at most this many units give up against at least that many enemies. 0 turns it off 
+	cfxOwnedZones.surrenderMax = theZone:getNumberFromZoneProperty("surrenderMax", 3)
+	cfxOwnedZones.surrenderEnemies = theZone:getNumberFromZoneProperty("surrenderEnemies", 10)
 	cfxOwnedZones.restoreHold = theZone:getNumberFromZoneProperty("restoreHold", cfxOwnedZones.restoreHold)
 	-- numKeep, numCap, fastEval, easyContest
 	cfxOwnedZones.numCap = theZone:getNumberFromZoneProperty("numCap", 3) -- minimal number of units required to cap zone (increased to 3 to prevent accidental single-unit captures)
@@ -1241,6 +1332,14 @@ function cfxOwnedZones.init()
 			cfxOwnedZones.mobZones[aZone] = aZone
 		end
 	end
+	cfxOwnedZones.winZones = cfxOwnedZones.mobZones
+	if campaign and campaign.active then
+		cfxOwnedZones.baseWord = "base"
+		cfxOwnedZones.winZones = {}
+		for _, aZone in pairs(cfxOwnedZones.zones) do
+			if campaign.countsForWin(aZone) then cfxOwnedZones.winZones[aZone] = aZone end
+		end
+	end
 	local mobCount = 0
 	for _ in pairs(cfxOwnedZones.mobZones) do mobCount = mobCount + 1 end
 	if mobCount > 0 then
@@ -1278,6 +1377,7 @@ function cfxOwnedZones.init()
 		timer.scheduleFunction(cfxOwnedZones.verifyNeutralAirports, {}, timer.getTime() + 5)
 	end
 	
+	if campaign and campaign.active then campaign.ownersReady() end
 	cfxOwnedZones.initialized = true
 	trigger.action.outText("+++owdZ: Scheduling update timer...", 30)
 	cfxOwnedZones.updateSchedule = timer.scheduleFunction(cfxOwnedZones.update, {}, timer.getTime() + 1/cfxOwnedZones.ups)
@@ -1351,6 +1451,8 @@ end
 	- fastEval = true for performance, false for accuracy (default: true)
 	- numCap = minimum units needed to capture a zone (default: 3 to prevent accidental captures)
 	- numKeep = minimum units needed to keep a zone you already own (default: 1)
+	- surrenderMax = at most this many units surrender (default: 3, 0 = never)
+	- surrenderEnemies = enemy ground units and helicopters in the zone that make them surrender (default: 10)
 	
 	EXAMPLE: numCap=4, numKeep=1
 	- Need 4 units to capture an enemy/neutral zone

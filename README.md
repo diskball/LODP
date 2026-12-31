@@ -39,7 +39,7 @@ See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development g
 Scripts load in this order at mission start:
 
 ```
-dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -57,6 +57,7 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 | `income.lua` | DML | Territory-based income generation |
 | `commander.lua` | DML | Group automation & pathfinding |
 | `persistence.lua` | DML | Save/load callbacks & version checking |
+| `campaign.lua` | DML | Active map, open and closed zones, moving the front |
 | `unitPersistence.lua` | DML | Unit position/state restoration |
 | `cfxBaseEnforcer.lua` | DML | Kicks players who spawn/land at enemy bases |
 | `bankPenalties.lua` | DML | Safe-landing bank bonus; base-violation penalties |
@@ -76,7 +77,8 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 ### Territory Control
 - Circular and polygonal zones support ownership tracking
 - Contested zones when both coalitions have units present
-- Victory conditions: hold all 6 MOBs for 5 minutes
+- Campaign over five maps: hold every airbase and FARP on the active map for 5 minutes to move the front ([setup](docs/campaign-setup.md))
+- Small forces surrender when a large enemy force shares their base
 - Dynamic zone visualization with F10 map smoke markers
 
 ### Dual Economy System
@@ -98,7 +100,7 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 - **Weapon costs**: charged per weapon loaded; unused weapons on the rails are refunded on landing
 - **90-second warning**: if score is insufficient on takeoff, land and reduce loadout to cancel; stay airborne and you're moved to spectators
 - **F10 Menu → Armament → Check Loadout Cost**: previews your full sortie cost before takeoff
-- Main Bases (Anapa for RED, Tbilisi for BLUE) are always free to take off from
+- Main Bases (Anapa for BLUE, Tbilisi for RED) and forward bases are always free to take off from
 
 ### Kill Rewards
 - Air kills during a sortie are held as *pending* score until safe landing

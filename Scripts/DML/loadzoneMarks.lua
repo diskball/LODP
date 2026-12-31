@@ -32,10 +32,16 @@ local function addMarks()
     local markId = loadzoneMarks.markIdBase
     local count  = 0
 
+    local open = nil -- in a campaign, only load zones on open bases get a mark
+    if campaign and campaign.active then
+        open = {}
+        for _, name in ipairs(campaign.openLoadzones()) do open[name] = true end
+    end
+
     for _, zone in pairs(cfxZones.zones) do
         local name = zone.name
         -- Match any zone whose name begins with "Loadzone " (9 characters)
-        if name and string.sub(name, 1, 9) == "Loadzone " then
+        if name and string.sub(name, 1, 9) == "Loadzone " and (not open or open[name]) then
             local dcsZone = trigger.misc.getZone(name)
             if dcsZone then
                 local pos   = { x = dcsZone.point.x, y = 0, z = dcsZone.point.z }

@@ -94,6 +94,7 @@ local function coalName(side)
     if side == 1 then return "REDFOR"
     elseif side == 2 then return "BLUEFOR"
     elseif side == 3 then return "CONTESTED"
+    elseif side == "closed" then return "CLOSED"
     else return "NEUTRAL" end
 end
 
@@ -349,7 +350,8 @@ local function checkUnit(unit, eventType)
 
     -- Find if this airbase is managed by an ownedZone.
     local zone = findOwnedZoneForAirbase(airbaseName)
-    if not zone then
+    local closed = campaign and campaign.isClosedAirbase(airbaseName)
+    if not zone and not closed then
         -- This airbase is not managed by cfxOwnedZones; no restriction.
         if cfxBaseEnforcer.verbose then
             trigger.action.outText(
@@ -359,7 +361,7 @@ local function checkUnit(unit, eventType)
         return
     end
 
-    local owner = zone.owner  -- 0=neutral, 1=red, 2=blue, 3=contested
+    local owner = closed and "closed" or zone.owner  -- 0=neutral, 1=red, 2=blue, 3=contested
 
     if cfxBaseEnforcer.verbose then
         trigger.action.outText(
@@ -372,7 +374,10 @@ local function checkUnit(unit, eventType)
     local shouldKick = false
     local reason     = ""
 
-    if owner == 0 then
+    if closed then
+        shouldKick = true
+        reason = "Base '" .. airbaseName .. "' is CLOSED. It is not part of the current battle."
+    elseif owner == 0 then
         if cfxBaseEnforcer.blockNeutral then
             -- On LAND, check if this unit type is whitelisted for neutral bases.
             -- On SPAWN, always kick regardless of type – players may not spawn at neutral bases.

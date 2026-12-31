@@ -144,7 +144,7 @@ local function load_ctld(fresh, seconds)
     world_with()
     M.useFakeFiles()
     M.load("dcsCommon", "cfxZones", "bank")
-    if fresh then persistence = { startedFresh = true } end
+    if fresh then persistence = type(fresh) == "table" and fresh or { startedFresh = true } end
     -- The parts of Moose that the script touches. Save mirrors Moose: it asserts
     -- the open, and only schedules the next save after a successful one.
     local function anything() return setmetatable({}, { __index = function(t) return function() return t end end }) end
@@ -322,8 +322,281 @@ test("baseGarrison loads without persistence", function()
     M.load("dcsCommon", "cfxZones", "cfxOwnedZones_modified", "baseGarrison")
 end)
 
+-- ---- surrender --------------------------------------------------------------------------------
+local function siege(blues, reds, opts)
+    opts = opts or {}
+    world_with({ M.zone("ownedZonesConfig", 0, 0, opts.config or { numKeep = 0, numCap = 4, fastEval = "no" }) })
+    M.load("dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified")
+    M.defenders = M.addGroup({ name = "defenders", side = 2, x = MOB[1], z = MOB[2], count = blues, player = opts.player })
+    M.attackers = M.addGroup({ name = "attackers", side = 1, x = MOB[1], z = MOB[2], count = reds, category = opts.category, late = opts.late })
+    if opts.late then for _, u in ipairs(M.attackers.units) do u.late = true end end
+    M.run(5)
+    return cfxOwnedZones.getOwnedZoneByName("Front").owner, M.defenders:getSize()
+end
+test("a few troops facing many enemies surrender, and the base falls", function()
+    local owner, left = siege(2, 10)
+    eq(left, 0, "defenders"); eq(owner, 1, "owner"); eq(M.attackers:getSize(), 10, "attackers")
+    eq(M.said("have surrendered: 2 against 10"), true, "message")
+end)
+test("the limit itself still surrenders, one more unit does not", function()
+    local _, left = siege(3, 10); eq(left, 0, "defenders")
+end)
+test("a force above the limit never surrenders", function()
+    local owner, left = siege(4, 50); eq(left, 4, "defenders"); eq(owner, 3, "owner")
+end)
+test("too few enemies do not make troops surrender", function()
+    local owner, left = siege(2, 9); eq(left, 2, "defenders"); eq(owner, 3, "owner")
+end)
+test("helicopters count as enemies, but the base then waits for ground troops", function()
+    local owner, left = siege(2, 10, { category = 1 }); eq(left, 0, "defenders"); eq(owner, 0, "owner")
+end)
+test("late-activated groups do not make anyone surrender", function()
+    local _, left = siege(2, 10, { late = true }); eq(left, 2, "defenders")
+end)
+test("a vehicle driven by a player does not surrender", function()
+    local _, left = siege(2, 10, { player = "Pilot" }); eq(left, 2, "defenders")
+end)
+test("ownedZonesConfig sets the limits, and 0 turns surrender off", function()
+    local _, left = siege(5, 6, { config = { surrenderMax = 5, surrenderEnemies = 6, fastEval = "no" } })
+    eq(left, 0, "defenders")
+    M.reset()
+    _, left = siege(1, 20, { config = { surrenderMax = 0, fastEval = "no" } })
+    eq(left, 1, "defenders with the rule off")
+end)
+
+-- ---- campaign ----------------------------------------------------------------------------------
+-- A small chain with the same shape as the real one: each battle map has one airbase per
+-- side and a neutral FARP, plus a factory on map 3.
+local CAMPAIGN = { "dcsCommon", "cfxZones", "persistence", "campaign", "cfxMX", "bank", "cfxOwnedZones_modified",
+    "income", "cfxBaseEnforcer", "cfxScoreTable", "cfxPlayerScore" }
+local BASES = { -- name, map, owner, type, km east
+    { "BlueHome", 1, "blue", "Main Base", 0 },
+    { "West2", 2, "blue", "MOB", 100 }, { "East2", 2, "red", "FOB", 200 }, { "FARP_2", 2, "neutral", "FARP", 150 },
+    { "West3", 3, "blue", "MOB", 300 }, { "East3", 3, "red", "FOB", 400 }, { "FARP_3", 3, "blue", "FARP", 350 },
+    { "West4", 4, "blue", "FOB", 500 }, { "East4", 4, "red", "MOB", 600 }, { "FARP_4", 4, "red", "FARP", 550 },
+    { "RedHome", 5, "red", "Main Base", 700 },
+}
+local function campaign_world(config)
+    local zones = {
+        M.zone("campaignConfig", 0, 0, config or { startMap = 3, forward2Red = "East3", forward3Blue = "West2", forward3Red = "West4", forward4Blue = "East3" }),
+        M.zone("ownedZonesConfig", 0, 0, { numKeep = 0, numCap = 4, fastEval = "no", victoryCountdown = 300 }),
+        M.zone("Factory 3", 0, 50000, { campaignMap = 3, owner = "neutral", income = 250 }),
+        M.zone("Factory 4", 0, 60000, { campaignMap = 4, owner = "red", income = 150 }),
+        M.zone("Red Factory 1", 0, 70000, { campaignMap = 5, owner = "red", income = 100 }),
+        M.zone("Loadzone RedHome", 0, 700500, { owner = "blue", zoneType = "Main Base" }),
+    }
+    for _, b in ipairs(BASES) do
+        zones[#zones + 1] = M.zone(b[1], 0, b[5] * 1000, { campaignMap = b[2], owner = b[3], zoneType = b[4] })
+        if b[1] ~= "RedHome" then zones[#zones + 1] = M.zone("Loadzone " .. b[1], 0, b[5] * 1000 + 500) end
+    end
+    M.setMission(zones)
+    M.fields = {}
+    for _, b in ipairs(BASES) do M.fields[b[1]] = M.addAirbase(b[1] .. " field", 0, b[5] * 1000, 0) end
+    AIRBASE = { FindByName = function() end }
+    SPAWN = { NewWithAlias = function(_, template, alias)
+        return { SpawnFromVec2 = function(_, v)
+            local g = M.addGroup({ name = alias, side = template:find("red") and 1 or 2, x = v.x, z = v.y, count = 4 })
+            return { IsAlive = function() return g:isExist() end }
+        end }
+    end }
+end
+-- Only plain data survives a save, as with net.lua2json. Keeps the newest save.
+local function plain(v, seen)
+    if type(v) ~= "table" then
+        if type(v) == "function" or type(v) == "userdata" then error("cannot save a " .. type(v)) end
+        return v
+    end
+    seen = seen or {}
+    if seen[v] then error("cannot save a table that contains itself") end
+    seen[v] = true
+    local copy = {}
+    for k, x in pairs(v) do
+        if type(k) == "table" then error("cannot save a table as a key") end
+        copy[k] = plain(x, seen)
+    end
+    seen[v] = nil
+    return copy
+end
+local function start_campaign(config)
+    if not M.saving then
+        M.saving = true
+        M.useFakeFiles()
+        M.dirs["SG\\Missions"] = true
+        net.lua2json = function(t) M.save = plain(t); return "{}" end
+        net.json2lua = function() return plain(M.save) end
+    else M.reset() end
+    campaign_world(config)
+    M.load(unpack(CAMPAIGN))
+    M.run(2)
+end
+local function owner(name) local z = cfxOwnedZones.getOwnedZoneByName(name); return z and z.owner end
+local function conquer(side, except)
+    for zone in pairs(cfxOwnedZones.winZones) do
+        if zone.name ~= except then
+            local p = zone:getPoint()
+            for _, s in ipairs({ 1, 2 }) do
+                for _, g in ipairs(coalition.getGroups(s)) do
+                    if zone:unitInZone(g:getUnits()[1]) then g:destroy() end
+                end
+            end
+            M.addGroup({ name = "army" .. side .. zone.name .. M.now, side = side, x = p.x, z = p.z, count = 4 })
+        end
+    end
+end
+local function win(side) conquer(side); M.run(310) end
+
+test("a campaign opens only its start map, the homes and the forward bases", function()
+    start_campaign()
+    eq(campaign.map, 3, "map")
+    for name, want in pairs({ BlueHome = 2, West2 = 2, West3 = 2, East3 = 1, FARP_3 = 2, West4 = 1, RedHome = 1, ["Factory 3"] = 0, ["Red Factory 1"] = 1 }) do
+        eq(owner(name), want, "owner of " .. name)
+    end
+    for _, name in ipairs({ "East2", "FARP_2", "East4", "FARP_4", "Factory 4" }) do eq(owner(name), nil, "owner of closed " .. name) end
+    local n = 0; for _ in pairs(cfxOwnedZones.winZones) do n = n + 1 end
+    eq(n, 3, "bases needed to win")
+end)
+test("airbases get the side of their zone, and closed ones belong to nobody", function()
+    start_campaign()
+    for name, want in pairs({ BlueHome = 2, West2 = 2, East3 = 1, West4 = 1, East4 = 0, FARP_2 = 0 }) do
+        eq(M.fields[name].side, want, "side of " .. name); eq(M.fields[name].auto, false, "auto capture at " .. name)
+    end
+    conquer(1); M.run(3)
+    eq(M.fields.West3.side, 1, "West3 after Red took it")
+end)
+test("home and forward bases cannot be captured and are free to take off from", function()
+    start_campaign()
+    for _, name in ipairs({ "BlueHome", "West2" }) do
+        local z = cfxOwnedZones.getOwnedZoneByName(name)
+        M.addGroup({ name = "raid" .. name, side = 1, x = z:getPoint().x, z = z:getPoint().z, count = 12 })
+        M.run(5)
+        eq(z.owner, 2, "owner of " .. name); eq(z.zoneType, "MAIN BASE", "type of " .. name)
+    end
+end)
+test("a map win needs every airbase and FARP, not only the MOBs", function()
+    start_campaign()
+    conquer(2, "FARP_3")
+    M.addGroup({ name = "holdout", side = 1, x = 0, z = 350000, count = 4 })
+    M.run(700)
+    eq(campaign.over, false, "won")
+    Group.getByName("holdout"):destroy()
+    M.run(299); eq(campaign.over, false, "won before 5 minutes")
+    M.run(10); eq(campaign.over, true, "won after 5 minutes")
+end)
+test("losing a base stops the countdown", function()
+    start_campaign()
+    conquer(2); M.run(200)
+    local raid = M.addGroup({ name = "raid", side = 1, x = 0, z = 400000, count = 4 })
+    M.run(200); raid:destroy(); M.run(290)
+    eq(campaign.over, false, "won"); M.run(20); eq(campaign.over, true, "won in the end")
+end)
+for side, name in ipairs({ "Red", "Blue" }) do
+    for from = 2, 4 do
+        test(name .. " winning map " .. from .. " moves the front", function()
+            start_campaign({ startMap = from })
+            eq(campaign.map, from, "map"); win(side)
+            local target = from + (side == 2 and 1 or -1)
+            start_campaign({ startMap = from })
+            if target == 1 or target == 5 then
+                eq(persistence.startedFresh, true, "startedFresh"); eq(campaign.map, from, "map of the new campaign")
+            else
+                eq(persistence.startedFresh, nil, "startedFresh"); eq(campaign.map, target, "map")
+            end
+        end)
+    end
+end
+test("money and scores carry over a map win, owners and supplies do not", function()
+    start_campaign()
+    set_score(4242)
+    win(1)
+    bank.acts.red = 777; persistence.doSaveMission() -- earned after the win, still counts
+    start_campaign()
+    eq(campaign.map, 2, "map"); eq(bank.acts.red, 777, "red funds"); eq(score(), 4242, "score")
+    eq(persistence.newBattle, true, "newBattle")
+    eq(owner("West2"), 2, "owner of West2"); eq(owner("FARP_2"), 0, "owner of FARP_2"); eq(owner("East3"), 1, "forward base")
+    -- and the battle after that one resumes instead of starting over
+    persistence.doSaveMission()
+    start_campaign()
+    eq(campaign.map, 2, "map after a restart"); eq(persistence.newBattle, nil, "newBattle after a restart")
+end)
+test("a side can be pushed back over a map it won", function()
+    start_campaign(); win(2)
+    start_campaign(); eq(campaign.map, 4, "map after Blue won"); win(1)
+    start_campaign(); eq(campaign.map, 3, "map after Red won it back")
+    eq(owner("West3"), 2, "owner of West3"); eq(owner("East3"), 1, "owner of East3")
+end)
+test("a campaign win resets everything and starts on the start map", function()
+    start_campaign(); win(2)
+    start_campaign(); set_score(4242); bank.acts.blue = 9; win(2)
+    eq(M.said("BLUEFORCE WINS THE CAMPAIGN"), true, "message")
+    start_campaign()
+    eq(campaign.map, 3, "map"); eq(bank.acts.blue, 1000, "blue funds")
+    if score() == 4242 then error("score was kept") end
+    persistence.doSaveMission(); start_campaign()
+    eq(persistence.startedFresh, nil, "startedFresh one start later")
+end)
+test("a restart in the middle of a battle resumes it", function()
+    start_campaign()
+    conquer(1, "West3"); M.run(5)
+    bank.acts.red = 555; persistence.doSaveMission()
+    start_campaign()
+    eq(campaign.map, 3, "map"); eq(owner("FARP_3"), 1, "owner of FARP_3"); eq(owner("West3"), 2, "owner of West3")
+    eq(bank.acts.red, 555, "red funds"); eq(persistence.newBattle, nil, "newBattle")
+end)
+test("after a win the zones are frozen and the result stands", function()
+    start_campaign(); win(2)
+    conquer(1); M.run(700)
+    eq(owner("West3"), 2, "owner of West3"); eq(campaign.nextMap, 4, "next map")
+end)
+test("a save from before the campaign keeps money but not owners", function()
+    start_campaign()
+    bank.acts.red = 555; cfxOwnedZones.getOwnedZoneByName("West3").owner = 1; persistence.doSaveMission()
+    M.save.campaign = nil
+    start_campaign()
+    eq(bank.acts.red, 555, "red funds"); eq(owner("West3"), 2, "owner of West3"); eq(campaign.map, 3, "map")
+end)
+test("supply trucks appear at owned FARPs, and return only if they survived", function()
+    start_campaign()
+    eq(M.countGroups("FARP_logistics_blue_FARP_3", 2), 1, "blue trucks")
+    persistence.doSaveMission(); start_campaign()
+    eq(M.countGroups("FARP_logistics_blue_FARP_3", 2), 1, "trucks after a restart")
+    Group.getByName("FARP_logistics_blue_FARP_3"):destroy()
+    persistence.doSaveMission(); start_campaign()
+    eq(M.countGroups("FARP_logistics_blue_FARP_3", 2), 0, "trucks after they were lost")
+end)
+test("players are removed from closed bases, and may use open ones", function()
+    start_campaign()
+    spawn("UH-1H", { 0, 100000 }); eq(#M.kicks, 0, "kicks at the forward base")
+    spawn("UH-1H", { 0, 200000 }); eq(#M.kicks, 1, "kicks at a closed base")
+end)
+test("only load zones of open bases are used", function()
+    start_campaign()
+    eq(table.concat(campaign.openLoadzones(), ","), "Loadzone BlueHome,Loadzone East3,Loadzone FARP_3,Loadzone RedHome,"
+        .. "Loadzone West2,Loadzone West3,Loadzone West4", "load zones")
+    eq(owner("Loadzone RedHome"), nil, "owner of a load zone")
+end)
+test("closed factories pay nothing", function()
+    start_campaign()
+    eq(income.sources["Factory 4"], nil, "Factory 4"); eq(income.sources["Red Factory 1"].owner, 1, "Red Factory 1")
+end)
+test("without a campaignConfig zone the old rules stay", function()
+    restart({ "dcsCommon", "cfxZones", "persistence", "campaign", "cfxMX", "bank", "cfxOwnedZones_modified" }, function()
+        eq(campaign.active, false, "active")
+        cfxOwnedZones.checkRedVictory()
+    end)
+    eq(persistence.startedFresh, true, "startedFresh")
+end)
+test("a campaign that loads after cfxOwnedZones stays off and says so", function()
+    campaign_world()
+    M.load("dcsCommon", "cfxZones", "persistence", "cfxOwnedZones_modified", "campaign")
+    eq(campaign.active, false, "active"); eq(M.said("must load before cfxOwnedZones"), true, "warning")
+end)
+test("a map change clears the saved CTLD units too", function()
+    load_ctld({ newBattle = true }, 5)
+    eq(M.files["SG\\Missions\\Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv"], 1, "writes")
+end)
+
 -- ---- warehouses ------------------------------------------------------------------------------
-local function load_warehouses(main, backup)
+local function load_warehouses(main, backup, before)
     world_with()
     M.useFakeFiles()
     M.dirs["SG\\Missions"] = true
@@ -342,6 +615,7 @@ local function load_warehouses(main, backup)
         if not save then error("unfinished file") end
         SWS.SimpleWarehouse, SWS.complete = save, true
     end
+    if before then before() end
     M.load("dcsCommon", "sws")
     return stock
 end
@@ -353,6 +627,17 @@ end)
 test("a half-written warehouse file falls back to the copy", function()
     local stock = load_warehouses(nil, { Front = base(7), Home = base(8) })
     eq(stock.Front, 7, "Front"); eq(stock.Home, 8, "Home")
+end)
+test("warehouse stock survives a map win but not a campaign win", function()
+    local stock = load_warehouses({ Front = base(7) }, nil, function()
+        campaign, persistence = { active = true }, { newBattle = true }
+    end)
+    eq(stock.Front, 7, "Front after a map win")
+    M.reset()
+    stock = load_warehouses({ Front = base(7) }, nil, function()
+        campaign, persistence = { active = true }, { startedFresh = true }
+    end)
+    eq(stock.Front, 100, "Front after a campaign win")
 end)
 test("a sunk ship does not stop warehouse saves", function()
     load_warehouses({ Front = base(7), Home = base(8) })

@@ -185,7 +185,9 @@ end
 
 --START SCRIPT
 
-if SWS.file_exists(SWS.filepath) then
+-- LODP: after a campaign win the stock starts over as well
+local newCampaign = campaign and campaign.active and persistence.startedFresh
+if SWS.file_exists(SWS.filepath) and not newCampaign then
   env.info("Loading Pikey's Simple Warehouse Saving - Save file exists, loading ...")
   loadWarehouseContents()
 else

@@ -102,28 +102,16 @@ local CHOPPER_CONFIG = {
 local TRUCK_CONFIG = {
 }
 
-local LOAD_ZONES = {
-    "Loadzone Batumi",
-    "Loadzone GH02",
-    "Loadzone Sukhumi",
-    "Loadzone FH66",
-    "Loadzone Sochi",
-    "Loadzone EJ44",
-    "Loadzone KQ73",
-    "Loadzone FH08",
-    "Loadzone GJ35",
-    "Loadzone EJ08",
-    "Loadzone EJ58",
-    "Loadzone FK72",
-    "Loadzone Maykop",
-    "Loadzone GH30",
-    "Loadzone KM56",
-    "Loadzone Mozdok",
-    "Loadzone Nalchik",
-    "Loadzone Krymsk",
-    "Loadzone Senaki",
-    "Loadzone Tbilisi-Lockini",
-}
+-- Every "Loadzone ..." trigger zone. In a campaign, only those on open bases.
+local LOAD_ZONES = {}
+if campaign and campaign.active then
+    LOAD_ZONES = campaign.openLoadzones()
+else
+    for _, zone in pairs(cfxZones.zones) do
+        if zone.name:sub(1, 9) == "Loadzone " then table.insert(LOAD_ZONES, zone.name) end
+    end
+    table.sort(LOAD_ZONES)
+end
 
 -- ==================
 -- CTLD SETUP
@@ -193,8 +181,8 @@ local function configureCTLD(coalitionSide, cargoPrefix)
                 end
             end
         end
-        -- CTLD keeps its units in its own file, so clear it when the map starts over.
-        if persistence and persistence.startedFresh then
+        -- CTLD keeps its units in its own file, so clear it when the map starts over or changes.
+        if persistence and (persistence.startedFresh or persistence.newBattle) then
             local file = io.open(ctldInstance.filepath .. ctldInstance.filename, "wb")
             if file then file:close() end
         end
