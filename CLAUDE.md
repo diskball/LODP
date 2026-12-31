@@ -102,6 +102,7 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - `persistence` must load before every script that saves, except `bank` and `cfxOwnedZones`, which it signs up itself.
 - Loaded save data is dropped after 60 seconds (`validFor` in `persistenceConfig`).
 - After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
+- After a win, the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
 
 ## Known DCS Quirks
 

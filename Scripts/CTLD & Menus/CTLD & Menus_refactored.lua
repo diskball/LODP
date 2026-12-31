@@ -193,6 +193,11 @@ local function configureCTLD(coalitionSide, cargoPrefix)
                 end
             end
         end
+        -- CTLD keeps its units in its own file, so clear it when the map starts over.
+        if persistence and persistence.startedFresh then
+            local file = io.open(ctldInstance.filepath .. ctldInstance.filename, "wb")
+            if file then file:close() end
+        end
     end
 
     -- ==================

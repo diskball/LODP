@@ -146,6 +146,17 @@ function cfxOwnedZones.displayZoneStatus()
 	trigger.action.outText(statusMsg, 20)
 end
 
+-- After a win, the next mission start ignores the save: zones, money, units and
+-- player scores go back to what the mission sets.
+function cfxOwnedZones.startFreshNextTime()
+	if not cfxOwnedZones.freshAfterWin then return end
+	if not (persistence and persistence.active) then return end
+	persistence.freshMaker = true -- stays set, so later saves in this mission carry it too
+	persistence.doSaveMission()
+	env.info("owdZ: a side has won, the next mission start will be a fresh map")
+	trigger.action.outText("The next mission starts with a fresh map.", 60)
+end
+
 function cfxOwnedZones.checkBlueVictory()
 	-- Called after victory countdown expires
 	if cfxOwnedZones.sideOwnsMOBs(2) then
@@ -162,6 +173,7 @@ function cfxOwnedZones.checkBlueVictory()
 
 		trigger.action.outText(victoryMsg, 60)
 		trigger.action.outSound(cfxOwnedZones.victorySound)
+		cfxOwnedZones.startFreshNextTime()
 	end
 	cfxOwnedZones.blueVictoryTimer = nil
 end
@@ -182,6 +194,7 @@ function cfxOwnedZones.checkRedVictory()
 
 		trigger.action.outText(victoryMsg, 60)
 		trigger.action.outSound(cfxOwnedZones.victorySound)
+		cfxOwnedZones.startFreshNextTime()
 	end
 	cfxOwnedZones.redVictoryTimer = nil
 end
@@ -1142,6 +1155,7 @@ function cfxOwnedZones.readConfigZone(theZone)
 	if theZone:hasProperty("totalZones#") then 
 		cfxOwnedZones.totalOwnedZones = theZone:getStringFromZoneProperty("totalZones#", "*<cfxnone>")
 	end
+	cfxOwnedZones.freshAfterWin = theZone:getBoolFromZoneProperty("freshAfterWin", true)
 	cfxOwnedZones.restoreHold = theZone:getNumberFromZoneProperty("restoreHold", cfxOwnedZones.restoreHold)
 	-- numKeep, numCap, fastEval, easyContest
 	cfxOwnedZones.numCap = theZone:getNumberFromZoneProperty("numCap", 3) -- minimal number of units required to cap zone (increased to 3 to prevent accidental single-unit captures)

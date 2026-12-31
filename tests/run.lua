@@ -140,10 +140,11 @@ test("mobDefences works when Moose loads after it", function()
 end)
 
 -- ---- 4: CTLD saves ----------------------------------------------------------------
-local function load_ctld()
+local function load_ctld(fresh, seconds)
     world_with()
     M.useFakeFiles()
     M.load("dcsCommon", "cfxZones", "bank")
+    if fresh then persistence = { startedFresh = true } end
     -- The parts of Moose that the script touches. Save mirrors Moose: it asserts
     -- the open, and only schedules the next save after a successful one.
     local function anything() return setmetatable({}, { __index = function(t) return function() return t end end }) end
@@ -168,7 +169,7 @@ local function load_ctld()
     EVENTS = setmetatable({}, { __index = function(_, k) return k end })
     UTILS = { DeepCopy = function(t) return t end }
     M.load("CTLD & Menus_refactored")
-    M.run(5500)
+    M.run(seconds or 5500)
 end
 test("CTLD creates its save folder and keeps saving", function()
     load_ctld()
@@ -245,7 +246,7 @@ end)
 -- Saves with one set of scripts, then hands the save to a fresh load of the same scripts.
 local BEFORE = { "dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified" }
 local AFTER = { "dcsCommon", "cfxZones", "cfxMX", "cfxOwnedZones_modified", "bank", "income", "persistence" } -- as in LODP_DML_2_0_Bubble
-local function restart(files)
+local function restart(files, before)
     M.useFakeFiles()
     M.dirs["SG\\Missions"] = true
     local saved
@@ -256,6 +257,7 @@ local function restart(files)
     M.run(2)
     bank.acts.red = 4321
     cfxOwnedZones.getOwnedZoneByName("Front").owner = 1
+    if before then before() end
     persistence.doSaveMission()
     M.reset()
     world_with()
@@ -269,6 +271,28 @@ for _, name in ipairs({ "before", "after" }) do
         eq(cfxOwnedZones.getOwnedZoneByName("Front").owner, 1, "owner of Front")
     end)
 end
+test("after a win, the next start is a fresh map", function()
+    restart(BEFORE, function()
+        cfxOwnedZones.checkRedVictory() -- Red holds the only MOB
+        bank.acts.red = 9
+    end)
+    eq(cfxOwnedZones.getOwnedZoneByName("Front").owner, 2, "owner of Front")
+    eq(bank.acts.red, 1000, "red funds"); eq(persistence.startedFresh, true, "startedFresh")
+    persistence.doSaveMission()
+    if net.json2lua().freshMaker then error("the start after that would be fresh too") end
+end)
+test("a countdown that ends without a win keeps the map", function()
+    restart(BEFORE, function() cfxOwnedZones.checkBlueVictory() end)
+    eq(bank.acts.red, 4321, "red funds"); eq(persistence.startedFresh, nil, "startedFresh")
+end)
+test("a fresh start clears the saved CTLD units", function()
+    load_ctld(true, 5)
+    eq(M.files["SG\\Missions\\Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv"], 1, "writes")
+end)
+test("a normal start leaves the saved CTLD units alone", function()
+    load_ctld(false, 5)
+    eq(M.files["SG\\Missions\\Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv"], nil, "writes")
+end)
 test("a restored zone waits for the units that hold it", function()
     restart(BEFORE)
     local front, changes = cfxOwnedZones.getOwnedZoneByName("Front"), 0

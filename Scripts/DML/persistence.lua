@@ -315,6 +315,8 @@ function persistence.missionStartDataLoad()
 	end -- there was no data to load
 	
 	if theData["freshMaker"] then 
+		persistence.startedFresh = true -- for modules that keep their own files
+		env.info("persistence: the last mission asked for a fresh start, ignoring its save")
 		if persistence.verbose then 
 			trigger.action.outText("+++persistence: detected fresh start.", 30)
 		end
