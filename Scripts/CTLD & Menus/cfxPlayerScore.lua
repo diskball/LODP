@@ -1351,8 +1351,8 @@ function cfxPlayerScore.readConfigZone(theZone)
     cfxPlayerScore.nMod = theZone:getNumberFromZoneProperty("nMod", 1) -- factor for neutral kill. Should be -100, defaults to 1
     cfxPlayerScore.planeLoss = theZone:getNumberFromZoneProperty("planeLoss", 0) -- points added when player's plane crashes (0 = no extra penalty)
     cfxPlayerScore.announcer = theZone:getBoolFromZoneProperty("announcer", true)
-    cfxPlayerScore.badSound = theZone:getStringFromZoneProperty("badSound", "Death BRASS.wav")
-    cfxPlayerScore.scoreSound = theZone:getStringFromZoneProperty("scoreSound", "Quest Snare 3.wav")
+    cfxPlayerScore.badSound = theZone:getStringFromZoneProperty("badSound", "warning.ogg")
+    cfxPlayerScore.scoreSound = theZone:getStringFromZoneProperty("scoreSound", "Radio squelch.ogg")
     -- triggering saving scores
     if theZone:hasProperty("saveScore?") then 
         cfxPlayerScore.saveScore = theZone:getStringFromZoneProperty("saveScore?", "none")
@@ -1458,7 +1458,7 @@ function cfxPlayerScore.saveScores(theText, name)
     
     if persistence.saveText(theText, name, shared, append) then 
         if cfxPlayerScore.verbose then trigger.action.outText("+++pScr: scores saved to <" .. persistence.missionDir .. name .. ">", 30) end
-    else trigger.action.outText("+++pScr: unable to save scores to <" .. persistence.missionDir .. name .. ">") end
+    else trigger.action.outText("+++pScr: unable to save scores to <" .. name .. ">", 30) end
     cfxPlayerScore.firstSave  = false 
 end
 

@@ -92,6 +92,17 @@ test("Main Base takeoffs are free, and only fired weapons are paid for", functio
     eq(score(), 945, "score after firing one")
 end)
 
+test("every weapon costs what the price list says, under the name DCS gives it", function()
+    load_score_scripts()
+    for _, w in ipairs(assert(loadfile("tests/weapon_names.lua"))()) do
+        local unit = { getAmmo = function() return { { count = 2, desc = { typeName = "weapons.missiles." .. w[1], displayName = w[1] } } } end }
+        local cost, _, unknown = armamentCost.calculateLoadoutCost(unit)
+        eq(cost, 2 * (w[2] or 0), "cost of " .. w[1])
+        local priced = armamentCost.priceOf(w[1])
+        eq(priced, w[2], "price of " .. w[1])
+    end
+end)
+
 -- ---- 3: MOB defences ------------------------------------------------------------
 local function moose_spawn_stub()
     -- Same naming as Moose: SPAWN adds "#001" to the alias.
@@ -512,6 +523,23 @@ test("a map win needs every airbase and FARP, not only the MOBs", function()
     M.run(299); eq(campaign.over, false, "won before 5 minutes")
     M.run(10); eq(campaign.over, true, "won after 5 minutes")
 end)
+test("the countdown reminds everyone at 3:00, 1:00 and 0:30", function()
+    start_campaign(); conquer(2); M.run(2)
+    local at = {}
+    for t = 1, 310 do
+        local n = #M.messages; M.run(1)
+        for i = n + 1, #M.messages do
+            local left = M.messages[i]:match("BLUEFORCE wins in (%d:%d%d)"); if left then at[#at + 1] = left end
+        end
+    end
+    eq(table.concat(at, " "), "3:00 1:00 0:30", "reminders"); eq(campaign.over, true, "won")
+end)
+test("a stopped countdown gives no more reminders", function()
+    start_campaign(); conquer(2); M.run(150)
+    eq(M.said("BLUEFORCE wins in 3:00"), true, "first reminder")
+    M.addGroup({ name = "raid", side = 1, x = 0, z = 400000, count = 4 }); M.run(300)
+    eq(M.said("BLUEFORCE wins in 1:00"), false, "reminder after the raid")
+end)
 test("losing a base stops the countdown", function()
     start_campaign()
     conquer(2); M.run(200)
@@ -852,6 +880,12 @@ test("a sunk ship does not stop warehouse saves", function()
 end)
 
 -- ---- save folder and mission name ------------------------------------------------------------
+local function shown(text) -- on screen, not only in the log
+    for _, m in ipairs(M.messages) do
+        if m:find(text, 1, true) and not (m:find("^INFO ") or m:find("^WARN ") or m:find("^ERROR ")) then return true end
+    end
+    return false
+end
 local function in_folder(dir)
     local wrong = {}
     for path in pairs(M.files) do if path:find(dir, 1, true) ~= 1 then wrong[#wrong + 1] = path end end
@@ -872,7 +906,8 @@ for _, dir in ipairs({ "Missions\\LODP_Test", "Missions/LODP_Test/" }) do
         for _, file in ipairs({ "Test Mission (data)\\Test Mission Data.txt", "Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv", "Test Mission_SimpleWarehouse.lua" }) do
             eq(M.files[base .. file] ~= nil, true, file)
         end
-        eq(M.said("SG\\Missions\\LODP_Test\\"), true, "folder named on screen")
+        eq(M.said("saves are in Missions\\LODP_Test\\"), true, "folder named on screen")
+        eq(shown("SG\\"), false, "full path on screen")
     end)
 end
 for what, lookup in pairs({ ["fails"] = function() error("not allowed") end, ["returns nothing"] = function() end, ["returns an empty name"] = function() return "" end }) do
@@ -890,7 +925,7 @@ test("a save folder that cannot be created is reported", function()
     lfs.mkdir = function() return nil, "disk is full" end
     M.setMission({ M.zone("persistenceConfig", 0, 0, { serverDir = "Missions\\LODP_Test" }) })
     M.load("dcsCommon", "cfxZones", "persistence")
-    eq(persistence.active, false, "saving is on"); eq(M.said("NOTHING WILL BE SAVED"), true, "warning")
+    eq(persistence.active, false, "saving is on"); eq(M.said("NOTHING WILL BE SAVED"), true, "warning"); eq(shown("SG\\"), false, "full path on screen")
 end)
 
 -- ---- kill log: weapon and target ------------------------------------------------
