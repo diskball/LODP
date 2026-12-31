@@ -99,7 +99,9 @@ end
 
 -- ---- weapons ------------------------------------------------------------------
 local function weaponClass(kind, desc)
-    local family = kind:match("^weapons%.(%w+)%.")
+    -- objects give the short name, their description the long one with the family
+    local long = desc and text(desc.typeName) or kind
+    local family = long:match("^weapons%.(%w+)%.")
     local c = desc and desc.category
     if family == "nurs" then return "rocket" end
     if c == 0 or family == "shells" or family == "gunmounts" then return "gun" end
@@ -350,8 +352,9 @@ local function writeHit(key)
 end
 on[EV.HIT] = function(e)
     local shooter, target = killLog.describe(e.initiator), killLog.describe(e.target)
-    if not target then return end
-    local s, t = shooter and shooter.name, target.name
+    -- no shooter means a secondary explosion, with a nearby vehicle named as the weapon
+    if not shooter or not target then return end
+    local s, t = shooter.name, target.name
     local w, source = killLog.weaponOf(e, shooter), "hit"
     if w and s then w = gunName(w, s) end
     if not w and s then w, source = killLog.fromShots(s, t) end
@@ -401,19 +404,6 @@ function killLog.recordKill(shooter, target, weapon, source, credit, sinceHit)
     timer.scheduleFunction(writeKill, k, timer.getTime() + SETTLE)
 end
 
-on[EV.KILL] = function(e)
-    local shooter, target = killLog.describe(e.initiator), killLog.describe(e.target)
-    if not target then return end -- DCS sends these for some map objects and missiles
-    if target.name and killLog.dead[target.name] then
-        -- DCS can report the same kill again when the wreck hits the ground
-        local data = {}; who(data, "killer", shooter); who(data, "target", target)
-        killLog.write("duplicate_kill", data)
-        return
-    end
-    local w, source = killLog.resolve(e, shooter, target)
-    killLog.recordKill(shooter, target, w, source, "kill_event")
-end
-
 --- A unit is gone. If no kill event comes, the last one to hit it gets the kill.
 local function checkLost(target)
     if killLog.dead[target.name] then return end
@@ -423,6 +413,25 @@ local function checkLost(target)
     killLog.recordKill(hit.shooter, target, hit.weapon or { name = "unknown", class = "unknown" },
         hit.weapon and hit.source or "none", "last_hit", timer.getTime() - hit.t - SETTLE)
 end
+
+on[EV.KILL] = function(e)
+    local shooter, target = killLog.describe(e.initiator), killLog.describe(e.target)
+    if not target then return end -- DCS sends these for some map objects and missiles
+    if target.name and killLog.dead[target.name] then
+        -- DCS can report the same kill again when the wreck hits the ground
+        local data = {}; who(data, "killer", shooter); who(data, "target", target)
+        killLog.write("duplicate_kill", data)
+        return
+    end
+    -- an explosion finished it off: the last one to hit it gets the kill, as in cfxPlayerScore
+    if not shooter and target.name and killLog.hits[target.name] then
+        timer.scheduleFunction(checkLost, target, timer.getTime() + SETTLE)
+        return
+    end
+    local w, source = killLog.resolve(e, shooter, target)
+    killLog.recordKill(shooter, target, w, source, "kill_event")
+end
+
 on[EV.UNIT_LOST] = function(e)
     local target = killLog.describe(e.initiator)
     if target and target.name and not killLog.dead[target.name] and killLog.hits[target.name] then
