@@ -1560,6 +1560,7 @@ local function full_flight(kind, scoreFirst)
     M.load("dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified")
     if scoreFirst then M.load("cfxScoreTable", "cfxPlayerScore", "bankPenalties", "armamentCost")
     else M.load("bankPenalties", "armamentCost", "cfxScoreTable", "cfxPlayerScore") end
+    armamentCost.aircraftCosts.modernMultirolePlane = 400 -- the amounts below don't depend on the mission's fee
     M.addGroup({ name = "holder", side = 2, x = MOB[1], z = MOB[2], count = 4 }); M.run(2); set_score(1000)
     p = spawn(kind or "F-16C_50", MOB); M.run(20); takeoff(p); M.run(100)
     for i = 1, 2 do die(target("truck" .. i, "Ural-375", { Trucks = true }), p, { weapon_name = "GBU_12" }) end
