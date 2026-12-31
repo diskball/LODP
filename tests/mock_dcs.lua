@@ -148,8 +148,10 @@ local function groupByName(n) local g = groups[n]; if g and g:isExist() then ret
 Group.getByName = groupByName
 Group.isExist = function(g) return g ~= nil and g:getSize() > 0 end
 StaticObject = { getByName = function() end, Category = enum() }
-Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end }, { Category = { AIRDROME = 0, HELIPAD = 1, SHIP = 2 } }, {}, enum(), {}
+Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end }, { Category = enum() }, {}, enum(), {}
 AI = setmetatable({}, { __index = function(t, k) local e = enum(); rawset(t, k, e); return e end })
+
+Airbase.Category = { AIRDROME = 0, HELIPAD = 1, SHIP = 2 }
 
 -- ---- engine tables ----------------------------------------------------------
 country = { id = { RUSSIA = 0, USA = 2, SWITZERLAND = 21 }, name = { [0] = "Russia", [2] = "USA", [21] = "Switzerland" } }
