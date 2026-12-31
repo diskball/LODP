@@ -1254,19 +1254,77 @@ test("a new aircraft gets its own landing award", function()
     local p = load_landing(); leave(p); M.run(300); touch_and_land(p)
     local q = spawn("UH-1H", MOB); M.run(20); leave(q); M.run(300); touch_and_land(q); eq(score(), 20, "score")
 end)
-test("the landing message tells the points, the money and the balance apart", function()
-    local p = load_landing(true, { score2finance = 2, reportCoalition = "yes" })
-    bank.addFunds(2, 20130 - select(2, bank.getBalance(2))); set_score(1390)
-    leave(p); M.run(300); die(target("jet", "MiG-29S", { Planes = true }, 0), p, { weapon_name = "AIM-120C" })
-    M.event("S_EVENT_LAND", p); M.run(15)
-    local text
-    for _, s in ipairs(M.messages) do if s:find("landed safely", 1, true) then text = s end end
-    for _, want in ipairs({ "Pilot earned: 60 points (score now 1,450)", "Blue earned from this: §120", "Blue's bank balance now: §20,250" }) do
-        eq(text:find(want, 1, true) ~= nil, true, want)
-    end
-    eq(text:find("Coalition Total", 1, true), nil, "old total")
-    eq(select(2, bank.getBalance(2)), 20250, "bank balance")
+--- The landing messages so far
+local function reports()
+    local r = {}
+    for _, m in ipairs(M.messages) do if m:find("landed safely", 1, true) or m:find("Landed safely", 1, true) or m:find("Safe Return", 1, true) then r[#r + 1] = m end end
+    return r
+end
+local function has(text, ...) for _, want in ipairs({ ... }) do eq(text:find(want, 1, true) ~= nil, true, "'" .. want .. "' in: " .. text) end end
+--- A flight with a kill, on a server with refunds and the safe return bonus
+local function full_flight(kind, scoreFirst)
+    local p
+    M.useFakeFiles()
+    world_with({ M.zone("playerScoreConfig", 0, 0, { landing = 10, deferred = "yes", score2finance = 2, reportCoalition = "yes" }),
+                 M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
+    M.load("dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified")
+    if scoreFirst then M.load("cfxScoreTable", "cfxPlayerScore", "bankPenalties", "armamentCost")
+    else M.load("bankPenalties", "armamentCost", "cfxScoreTable", "cfxPlayerScore") end
+    M.addGroup({ name = "holder", side = 2, x = MOB[1], z = MOB[2], count = 4 }); M.run(2); set_score(1000)
+    p = spawn(kind or "F-16C_50", MOB); M.run(20); takeoff(p); M.run(100)
+    for i = 1, 2 do die(target("truck" .. i, "Ural-375", { Trucks = true }), p, { weapon_name = "GBU_12" }) end
+    bank.addFunds(2, 20000 - select(2, bank.getBalance(2)))
+    return p
+end
+local function touchdown(p) M.event("S_EVENT_RUNWAY_TOUCH", p) end
+local function landing(p) M.event("S_EVENT_LAND", p, M.front) end
+for _, scoreFirst in ipairs({ true, false }) do
+    test("one landing message has the points, refund, bonus and final numbers, with cfxPlayerScore loaded " .. (scoreFirst and "first" or "last"), function()
+        local p = full_flight(nil, scoreFirst)
+        eq(score(), 600, "score in the air")
+        touchdown(p); M.run(24); eq(#reports(), 0, "messages before the landing event"); eq(score(), 630, "points are paid before the message")
+        landing(p); M.run(90)
+        eq(#reports(), 1, "landing messages"); eq(score(), 1030, "score")
+        has(reports()[1], "Pilot landed safely.", "Points earned: 30", "Confirmed kills: 2 Ural-375", "Points refunded: 400 (aircraft 400)",
+            "Pilot's score now: 1,030", "Blue earned: §70 (§60 for the points, §10 safe return bonus)", "Blue's bank balance now: §20,070")
+        eq(select(2, bank.getBalance(2)), 20070, "bank")
+    end)
+end
+test("a landing event soon after the touchdown still gives one message, after the points", function()
+    local p = full_flight(); touchdown(p); M.run(3); landing(p); M.run(5); eq(#reports(), 0, "messages before the points")
+    M.run(60); eq(#reports(), 1, "messages"); has(reports()[1], "score now: 1,030", "balance now: §20,070")
+end)
+test("without a bonus or a touchdown event a helicopter still gets one message", function()
+    local p = full_flight("UH-1H"); landing(p); M.run(90)
+    eq(#reports(), 1, "messages"); has(reports()[1], "Points refunded", "Blue earned: §60 (§60 for the points)"); eq(reports()[1]:find("bonus"), nil, "bonus")
+end)
+test("if the landing event never comes, the message comes after a minute, and a late refund is still told", function()
+    local p = full_flight(); touchdown(p); M.run(58); eq(#reports(), 0, "messages"); M.run(4); eq(#reports(), 1, "messages after a minute")
+    has(reports()[1], "Points earned: 30", "score now: 630"); eq(reports()[1]:find("refunded"), nil, "refund")
+    landing(p); M.run(70); eq(#reports(), 2, "messages after the late event"); has(reports()[2], "Points refunded: 400", "score now: 1,030", "§10 safe return bonus")
+end)
+test("a player with no refund, bonus or kills still gets the message", function()
+    local p = load_landing(true); leave(p); M.run(300); touch_and_land(p); eq(#reports(), 1, "messages"); has(reports()[1], "Points earned: 10", "score now: 10")
+end)
+test("a touch and go gives no landing message", function()
+    local p = full_flight(); touchdown(p); M.run(2); M.event("S_EVENT_RUNWAY_TAKEOFF", p); p.inAir = function() return true end
+    M.run(120); eq(#reports(), 0, "messages"); eq(next(cfxPlayerScore.landingReports), nil, "waiting reports")
+end)
+test("refund and bonus keep their own messages without cfxPlayerScore's report", function()
+    local p = full_flight(); cfxPlayerScore.addToLandingReport = nil
+    landing(p); M.run(1); eq(M.said("Landed safely: +400"), true, "refund message"); eq(M.said("Safe Return! Pilot"), true, "bonus message")
+end)
+test("numbers are easy to read", function()
+    load_score_scripts()
     for n, want in pairs({ [0] = "0", [999] = "999", [1000] = "1,000", [-1234567] = "-1,234,567" }) do eq(cfxPlayerScore.number2text(n), want, "number") end
+end)
+test("no message uses a character that DCS cannot show", function()
+    for _, path in ipairs({ "Scripts/DML/bankPenalties.lua", "Scripts/DML/armamentCost.lua", "Scripts/CTLD & Menus/cfxPlayerScore.lua", "Scripts/DML/killLog.lua" }) do
+        for line in io.lines(path) do
+            local code = line:gsub("%-%-.*", "")
+            eq(code:find("[\240-\247]") or code:find("\226[\154\157]"), nil, path .. ": " .. line)
+        end
+    end
 end)
 test("the second landing event still pays points the first one could not", function()
     local p = load_landing(true); leave(p); M.run(300)
