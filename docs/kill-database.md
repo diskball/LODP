@@ -45,15 +45,24 @@ If two weapons fit, it does not guess. `credit` is `last_hit` when no kill event
 
 ## In the database
 
-`kill_list` has one line per player kill, and `player_weapon_target` has the totals. The tables behind them are `kills`, `hits`, `shots`, `other_events` and `sessions`.
+`kill_list` has one line per player kill, and `player_weapon_target` has the totals. The tables behind them are `kills`, `hits`, `shots`, `other_events`, `stock`, `stock_changes` and `sessions`.
 
 - DCS names the bomblet when a cluster bomb hits (`BLU-108` for a CBU-105). The kill is stored under the one cluster bomb type the player dropped in the last 3 minutes that fits, and `weapon_raw` keeps the name DCS gave. If two types fit, the bomblet's name stays.
 - An `awards` value above 1 means the game gave points twice for one kill.
 - With `deferred` scoring on, `points` are the points queued until landing.
 
+## Warehouse stock
+
+`sws.lua` hands each base's stock to `killLog.recordStock` when it saves. `stock` has the amounts now, and `stock_changes` has one row per change, also across mission runs. `at_start` marks amounts found when a mission started.
+
+- Kinds listed in `SWS.unlimited` are left out.
+- Changes are seen at each save, so several within one save interval count as one.
+- The database is a record only. DCS can't read it, so `sws.lua` restores stock from its own save file.
+- An older `event_collector.py` doesn't fill these tables. Update it before running a mission that sends stock.
+
 ## Web page
 
-Run `tools/start_event_viewer.bat`, or `python tools/event_viewer.py`. It opens a page with everything in the database, refreshed every 2 seconds, with filters for player, weapon, target and mission run. Only that PC can open the page, and it only reads the database. It also works when the collector is not running.
+Run `tools/start_event_viewer.bat`, or `python tools/event_viewer.py`. It opens a page with everything in the database, refreshed every 2 seconds, with filters for player, weapon, target and mission run. Stock has its own tabs, filtered by base, type and item. **History** shows how one amount changed. Only that PC can open the page, and it only reads the database. It also works when the collector is not running.
 
 It uses `LODP_events.db` in its own folder, else the one in the DCS folder, or the file given with `--db`. Keep `event_viewer.py`, `event_viewer.html` and `event_collector.py` together.
 

@@ -63,6 +63,19 @@ class Viewer(unittest.TestCase):
         self.assertEqual(self.get("/api/kills", host="evil.example:8765")[0], 403); self.assertEqual(self.get("/", host="localhost:1")[0], 200)
         self.assertEqual(self.get("/../event_viewer.py")[0], 404)
 
+    def test_stock(self):
+        def s(seq, full, base, **weapon): return {"kind": "stock", "seq": seq, "base": base, "full": full, "weapon": weapon, "aircraft": {"F-16C_50": 4} if full else {}}
+        self.store(s(1, True, "Batumi", AIM=10), s(2, True, "Senaki", AIM=10), s(3, False, "Batumi", AIM=7))
+        def q(tab, **q): return [(r["base"], r["item"], r["amount"]) for r in self.get("/api/" + tab, **q)[1]["rows"]]
+        self.assertEqual(q("stock", type="weapon"), [("Batumi", "AIM", 7), ("Senaki", "AIM", 10)]); self.assertEqual(len(q("stock")), 4)
+        self.assertEqual(q("changes"), [("Batumi", "AIM", 7)]); self.assertEqual([a for *_, a in q("changes", starts=1, base="Batumi", goods="AIM", type="weapon")], [7, 10])
+        self.assertEqual(self.get("/api/options")[1]["base"], ["Batumi", "Senaki"])
+
+    def test_a_database_from_an_older_collector_still_opens(self):
+        self.store(kill(1)); db = ev.sqlite3.connect(self.db); db.executescript("DROP TABLE stock; DROP TABLE stock_changes"); db.close()
+        self.assertEqual(self.get("/api/stock"), (200, {"total": 0, "rows": []})); self.assertEqual(self.get("/api/changes")[0], 200)
+        self.assertEqual((self.get("/api/options")[1]["base"], self.get("/api/kills")[1]["total"]), ([], 1))
+
     def test_the_database_beside_the_program_is_used(self):
         self.assertNotEqual(ev.find_db(self.dir), self.dir / "LODP_events.db"); (self.dir / "LODP_events.db").touch()
         self.assertEqual(ev.find_db(self.dir), self.dir / "LODP_events.db")

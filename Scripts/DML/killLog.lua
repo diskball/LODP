@@ -1,5 +1,5 @@
 killLog = {}
-killLog.version = "1.1.1"
+killLog.version = "1.2.0"
 killLog.requiredLibs = { "dcsCommon", "cfxZones" }
 --[[--
     Works out "player X used weapon Y to kill Z", writes it out for the event
@@ -14,6 +14,8 @@ killLog.requiredLibs = { "dcsCommon", "cfxZones" }
       only_weapon     the killer used only one weapon in the last 3 minutes
       none            still unknown. The kill is kept, with weapon "unknown"
     The answer used is stored with each kill as weapon_source.
+
+    It also writes warehouse stock, which sws.lua hands to killLog.recordStock.
 
     Optional trigger zone killLogConfig:
       applyFactors  (false)  let killPoints.lua change the score
@@ -519,6 +521,44 @@ function killLog:onEvent(e)
         if on[e.id] then on[e.id](e) elseif FLIGHT[e.id] then flight(e, FLIGHT[e.id]) end
     end)
     if not ok then killLog.fail("event " .. e.id, err) end
+end
+
+-- ---- warehouse stock ----------------------------------------------------------------
+killLog.stock = {} -- [base] = { weapon = { [item] = amount }, aircraft = ..., fuel = ... }
+local FUEL = { [0] = "jet fuel", "aviation gasoline", "MW50", "diesel" } -- in kg
+
+--- contents: [base name] = what Warehouse.getInventory returned.
+--- Writes each base in full the first time, then only what changed.
+--- Skips what SWS.unlimited names, because DCS gives no useful amounts for it.
+function killLog.recordStock(contents)
+    if not killLog.path then return end
+    local ok, err = pcall(function()
+        local bases, unlimited = {}, SWS and SWS.unlimited or {}
+        for base, inv in pairs(contents) do if type(inv) == "table" then bases[#bases + 1] = base end end
+        table.sort(bases)
+        for _, base in ipairs(bases) do
+            local inv, last, now, line, changed = contents[base], killLog.stock[base], {}, {}, false
+            for kind, source in pairs({ weapon = "weapon", aircraft = "aircraft", fuel = "liquids" }) do
+                local before = last and last[kind] or {}
+                if not unlimited[source] then now[kind], line[kind] = {}, {} end
+                for item, amount in pairs(now[kind] and inv[source] or {}) do
+                    if kind == "fuel" then item = FUEL[tonumber(item)] or tostring(item) end
+                    if type(amount) == "number" then now[kind][item] = math.floor(amount + 0.5) end
+                end
+                -- DCS may leave out an item that has run out
+                if now[kind] then for item in pairs(before) do now[kind][item] = now[kind][item] or 0 end end
+                for item, amount in pairs(now[kind] or {}) do
+                    if before[item] ~= amount then line[kind][item], changed = amount, true end
+                end
+            end
+            killLog.stock[base] = now
+            if changed or not last then
+                line.base, line.full = base, not last
+                killLog.write("stock", line)
+            end
+        end
+    end)
+    if not ok then killLog.fail("stock", err) end
 end
 
 -- ---- start -------------------------------------------------------------------------

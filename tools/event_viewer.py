@@ -26,6 +26,8 @@ TABS = {
     "flights": ("other_events", {"player": ("player",)}),
     "other": ("other_events", {"player": ("player",)}),
     "sessions": ("sessions", {}),
+    "stock": ("stock", {"base": ("base",), "goods": ("item",), "type": ("kind",)}),
+    "changes": ("stock_changes", {"base": ("base",), "goods": ("item",), "type": ("kind",)}),
 }
 ONLY = {"flights": "e.kind = 'flight'", "other": "COALESCE(e.kind, '') <> 'flight'"}
 
@@ -48,6 +50,8 @@ def where(tab, q):
     if q.get("session"):
         parts.append("e.id = ?" if tab == "sessions" else "e.session_id = ?")
         values.append(q["session"])
+    if tab == "changes" and not q.get("starts"):
+        parts.append("NOT e.at_start")
     if q.get("people") and "player" in columns:
         parts.append("(" + " OR ".join(f"e.{c} IS NOT NULL" for c in columns["player"]) + ")")
     return (" WHERE " + " AND ".join(parts) if parts else ""), values
@@ -55,6 +59,8 @@ def where(tab, q):
 
 def rows(db, tab, q):
     table = TABS[tab][0]
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
+        return {"total": 0, "rows": []}  # an older collector made this database
     cond, values = where(tab, q)
     limit = max(1, min(int(q.get("limit") or 200), 5000))
     total = db.execute(f"SELECT COUNT(*) FROM {table} e{cond}", values).fetchone()[0]
@@ -65,6 +71,8 @@ def rows(db, tab, q):
             (SELECT COUNT(*) FROM shots WHERE session_id = e.id) AS shots,
             (SELECT COUNT(*) FROM other_events WHERE session_id = e.id) AS other_events
             FROM sessions e{cond} ORDER BY e.id DESC LIMIT ?"""
+    elif tab == "stock":
+        sql = f"SELECT e.* FROM stock e{cond} ORDER BY e.base, e.kind DESC, e.item COLLATE NOCASE LIMIT ?"
     else:
         sql = f"""SELECT e.*, s.name AS session FROM {table} e JOIN sessions s ON s.id = e.session_id{cond}
             ORDER BY e.session_id DESC, e.seq DESC LIMIT ?"""
@@ -83,11 +91,14 @@ def summary(db, q):
 def options(db):
     def pick(*columns):
         sql = " UNION ".join(f"SELECT {c} AS v FROM {t} WHERE {c} IS NOT NULL" for t, c in columns)
-        return [r[0] for r in db.execute(f"SELECT v FROM ({sql}) ORDER BY v COLLATE NOCASE")]
+        return [r[0] for r in db.execute(f"SELECT DISTINCT v FROM ({sql}) ORDER BY v COLLATE NOCASE")]
     combat = ("kills", "hits", "shots")
+    stock = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'stock'").fetchone()
     return {
         "player": pick(*[(t, c) for t in combat for c in ("killer_player", "target_player")], ("other_events", "player")),
         "weapon": pick(*[(t, "weapon") for t in combat]), "target": pick(*[(t, "target_type") for t in combat]),
+        "base": pick(("stock", "base")) if stock else [],
+        "item": [dict(r) for r in db.execute("SELECT DISTINCT item, kind FROM stock ORDER BY item COLLATE NOCASE")] if stock else [],
         "session": [dict(r) for r in db.execute("SELECT id, name, started FROM sessions ORDER BY id DESC")]}
 
 

@@ -50,6 +50,19 @@ CREATE TABLE IF NOT EXISTS shots (
 CREATE TABLE IF NOT EXISTS other_events (  -- flights, repeated kills, anything newer than this program
     session_id INTEGER NOT NULL REFERENCES sessions(id), seq INTEGER NOT NULL, t REAL, clock INTEGER,
     kind TEXT, player TEXT, what TEXT, place TEXT, data TEXT, PRIMARY KEY (session_id, seq));
+CREATE TABLE IF NOT EXISTS stock (         -- warehouse stock now
+    base TEXT NOT NULL, kind TEXT NOT NULL,    -- weapon, aircraft or fuel (kg)
+    item TEXT NOT NULL, amount INTEGER NOT NULL,
+    session_id INTEGER NOT NULL REFERENCES sessions(id), seq INTEGER NOT NULL, clock INTEGER,  -- of the last change
+    PRIMARY KEY (base, kind, item));
+CREATE TABLE IF NOT EXISTS stock_changes ( -- one row each time an amount changed
+    session_id INTEGER NOT NULL REFERENCES sessions(id), seq INTEGER NOT NULL, t REAL, clock INTEGER,
+    base TEXT NOT NULL, kind TEXT NOT NULL, item TEXT NOT NULL,
+    before INTEGER,             -- empty the first time an item is seen
+    amount INTEGER NOT NULL,
+    at_start INTEGER NOT NULL,  -- 1 if found when a mission started, not during play
+    PRIMARY KEY (session_id, seq, kind, item));
+CREATE INDEX IF NOT EXISTS stock_changes_by_item ON stock_changes (base, kind, item);
 CREATE INDEX IF NOT EXISTS kills_by_player ON kills (killer_player);
 CREATE VIEW IF NOT EXISTS kill_list AS
     SELECT datetime(k.clock, 'unixepoch', 'localtime') AS time, k.killer_player AS player, k.killer_type AS aircraft,
@@ -80,6 +93,8 @@ class Store:
             self.db.execute("UPDATE sessions SET theatre=?, started=? WHERE id=?", (e.get("theatre"), e.get("clock"), session_id))
         elif kind == "end":
             self.db.execute("UPDATE sessions SET ended=? WHERE id=?", (e.get("clock"), session_id))
+        elif kind == "stock":
+            self.add_stock(session_id, e)
         elif kind in TABLES:
             row = {k: v for k, v in e.items() if k in self.columns[TABLES[kind]]}
             row["session_id"] = session_id
@@ -89,6 +104,24 @@ class Store:
                 session_id, seq, e.get("t"), e.get("clock"), kind, e.get("killer_player"), e.get("what"), e.get("place"),
                 json.dumps(e, ensure_ascii=False)))
         return e if kind == "kill" else None
+
+    def add_stock(self, session_id, e):
+        """Store the amounts that differ from the last ones known, also from an earlier mission run."""
+        base, place = e["base"], (session_id, e["seq"])
+        known = {(k, i): (amount, (s, n)) for k, i, amount, s, n in self.db.execute(
+            "SELECT kind, item, amount, session_id, seq FROM stock WHERE base=?", (base,))}
+        new = {(kind, item): amount for kind in ("weapon", "aircraft", "fuel") for item, amount in (e.get(kind) or {}).items()}
+        if e.get("full"):  # everything the base has: what is missing has run out
+            new = {**{key: 0 for key in known if key[0] in e}, **new}
+            for kind in {k for k, _ in known} - e.keys():  # now unlimited, so no longer counted
+                self.db.execute("DELETE FROM stock WHERE base=? AND kind=?", (base, kind))
+        for (kind, item), amount in new.items():
+            before, last = known.get((kind, item), (None, (0, 0)))
+            if before == amount or place <= last:
+                continue
+            self.db.execute("INSERT OR IGNORE INTO stock_changes VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (*place, e.get("t"), e.get("clock"), base, kind, item, before, amount, bool(e.get("full"))))
+            self.db.execute("INSERT OR REPLACE INTO stock VALUES (?,?,?,?,?,?,?)", (base, kind, item, amount, *place, e.get("clock")))
 
     def load(self, path):
         """Store the new events of one buffer file. Returns its new kills."""
@@ -104,7 +137,7 @@ class Store:
                 try:
                     event = json.loads(line.decode("utf-8", "replace"))
                     kills.append(self.add(session_id, event))
-                except (ValueError, KeyError, TypeError, AttributeError, sqlite3.InterfaceError, sqlite3.ProgrammingError) as err:
+                except (ValueError, KeyError, TypeError, AttributeError, sqlite3.InterfaceError, sqlite3.ProgrammingError, sqlite3.IntegrityError) as err:
                     print(f"skipped a damaged line in {path.name}: {err}", file=sys.stderr)
             self.db.execute("UPDATE sessions SET offset=? WHERE id=?", (offset + len(data), session_id))
         return [k for k in kills if k]

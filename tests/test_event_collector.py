@@ -68,6 +68,27 @@ class Collector(unittest.TestCase):
         self.put("a", kill(1, brand_new="x"), {"kind": "flight", "seq": 2, "killer_player": "Pilot", "what": "land"})
         ec.collect(self.store, self.folder); self.assertEqual((self.count(), self.count("other_events")), (1, 1))
 
+    def stock(self): return dict(self.store.db.execute("SELECT base||'/'||item, amount FROM stock"))
+
+    def test_stock_keeps_only_changes_also_across_restarts(self):
+        def s(seq, full, **weapon): return {"kind": "stock", "seq": seq, "clock": seq, "base": "Batumi", "full": full, "weapon": weapon, "aircraft": {}, "fuel": {"jet fuel": 900} if full else {}}
+        self.put("a", s(1, True, AIM=10, MK=50), s(2, False, AIM=8), age=100); ec.collect(self.store, self.folder)
+        self.assertEqual(self.stock(), {"Batumi/AIM": 8, "Batumi/MK": 50, "Batumi/jet fuel": 900}); self.assertEqual(self.count("stock_changes"), 4)
+        self.put("b", s(1, True, AIM=8, MK=50)); ec.collect(self.store, self.folder); self.assertEqual(self.count("stock_changes"), 4)
+        self.put("c", s(1, True, AIM=8), s(2, False, AIM=9)); ec.collect(self.store, self.folder)  # MK has run out
+        self.assertEqual(self.stock()["Batumi/MK"], 0)
+        self.assertEqual(self.store.db.execute("SELECT item, before, amount, at_start FROM stock_changes WHERE session_id=3 ORDER BY seq").fetchall(), [("MK", 50, 0, 1), ("AIM", 8, 9, 0)])
+        self.store.db.execute("UPDATE sessions SET offset=0"); self.store.db.commit(); ec.collect(self.store, self.folder)
+        self.assertEqual((self.stock()["Batumi/AIM"], self.count("stock_changes")), (9, 6))
+        self.put("d", {"kind": "stock", "seq": 1, "clock": 1, "base": "Batumi", "full": True, "weapon": {"AIM": 9}}); ec.collect(self.store, self.folder)  # fuel is unlimited now
+        self.assertEqual((self.stock(), self.count("stock_changes")), ({"Batumi/AIM": 9, "Batumi/MK": 0}, 6))
+
+    def test_a_database_from_before_stock_keeps_its_records(self):
+        self.put("a", kill(1)); ec.collect(self.store, self.folder)
+        for name in ("stock", "stock_changes"): self.store.db.execute(f"DROP TABLE {name}")
+        self.store.db.commit(); newer = ec.Store(self.dir / "e.db"); self.addCleanup(newer.db.close)
+        self.assertEqual((self.count(), self.count("stock")), (1, 0))
+
     def test_sentences(self):
         self.assertEqual(ec.sentence(kill(1)), "Pilot used HYDRA_70_M151 to kill T-55: 10 points")
         self.assertEqual(ec.sentence(kill(1, weapon="unknown", weapon_source="none", target_player="Bo", points=None)),

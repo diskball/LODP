@@ -40,8 +40,12 @@ dt{font-size:12px;color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 <label>Player<select name="player"></select></label>
 <label>Weapon<select name="weapon"></select></label>
 <label>Target<select name="target"></select></label>
+<label>Base<select name="base"></select></label>
+<label>Type<select name="type"><option value="weapon">Weapons</option><option value="aircraft">Aircraft</option><option value="fuel">Fuel</option><option value="">All</option></select></label>
+<label>Item<select name="goods"></select></label>
 <label>Mission run<select name="session"></select></label>
 <label class="check"><input type="checkbox" name="people" checked>Only with players</label>
+<label class="check"><input type="checkbox" name="starts">Include amounts found at mission start</label>
 <button type="button" class="plain" id="clear">Clear filters</button>
 </form>
 <p id="count"></p>
@@ -68,6 +72,8 @@ function who(p, r) {
   if (sub) d.append(el("div", sub, "sub"));
   return d;
 }
+const item = v => v.replace(/^weapons\.[^.]+\./, "");
+const amount = (r, v) => num(v) + (r.kind === "fuel" ? " kg" : "");
 function weapon(r) {
   const d = el("div");
   d.append(el("div", r.weapon || "unknown", r.weapon === "unknown" ? "warn" : ""));
@@ -83,9 +89,12 @@ const TABS = {
   shots: ["Shots", [time, killer("Attacker"), arm, ["Fired at", r => who("target", r)]]],
   flights: ["Flights", [time, ["Player", r => r.player], ["Event", r => WHAT[r.what] || r.what], ["Place", r => r.place]]],
   other: ["Other events", [time, ["Event", r => (r.kind || "").replace(/_/g, " ")], ["Player", r => r.player]]],
+  stock: ["Stock now", [["Base", r => r.base], ["Item", r => item(r.item)], ["Type", r => r.kind], ["Amount", r => amount(r, r.amount), 1], ["Last change", r => when(r.clock)]]],
+  changes: ["Stock changes", [time, ["Base", r => r.base], ["Item", r => item(r.item)], ["Before", r => r.before == null ? "" : amount(r, r.before), 1], ["After", r => amount(r, r.amount), 1],
+    ["Change", r => r.before == null ? "" : (r.amount > r.before ? "+" : "") + num(r.amount - r.before), 1], ["Notes", r => r.at_start ? "Found at mission start" : ""]]],
   sessions: ["Mission runs", [["Started", r => when(r.started)], ["Ended", r => when(r.ended) || "Running, or stopped without an end"], ["Map", r => r.theatre], ["Kills", r => num(r.kills), 1], ["Hits", r => num(r.hits), 1], ["Shots", r => num(r.shots), 1], ["Other events", r => num(r.other_events), 1]]],
 };
-const USES = {flights: ["player", "session"], other: ["player", "session", "people"], sessions: [], summary: ["player", "weapon", "target", "session"]};
+const USES = {flights: ["player", "session"], other: ["player", "session", "people"], sessions: [], stock: ["base", "type", "goods"], changes: ["base", "type", "goods", "session", "starts"], summary: ["player", "weapon", "target", "session"]};
 let tab = "kills", limit = 200, open = null, last = "", turn = 0;
 
 for (const [id, [label]] of Object.entries(TABS)) {
@@ -108,19 +117,20 @@ function detail(r) {
   return dl;
 }
 function draw(data) {
-  const cols = TABS[tab][1], expand = tab !== "summary", focused = document.activeElement?.dataset?.key;
+  const cols = TABS[tab][1], history = tab === "stock", expand = tab !== "summary", focused = document.activeElement?.dataset?.key;
   const tr = el("tr");
   for (const [label, , right] of cols) tr.append(el("th", label, right ? "num" : ""));
-  if (expand) tr.append(el("th", "Details"));
+  if (expand) tr.append(el("th", history ? "Over time" : "Details"));
   $("head").replaceChildren(tr);
   const out = [];
   for (const r of data.rows) {
-    const key = `${r.session_id ?? "s"}-${r.seq ?? r.id}`, isOpen = expand && open === key, line = el("tr", null, expand ? "row" + (isOpen ? " open" : "") : "");
+    const key = r.base ? [r.base, r.kind, r.item, tab === "changes" ? r.session_id + "-" + r.seq : ""].join("|") : `${r.session_id ?? "s"}-${r.seq ?? r.id}`, isOpen = expand && open === key, line = el("tr", null, expand && !history ? "row" + (isOpen ? " open" : "") : "");
     for (const [, get, right] of cols) { const td = el("td", null, right ? "num" : ""), v = get(r); td.append(v instanceof Node ? v : document.createTextNode(v ?? "")); line.append(td); }
     if (expand) {
-      const td = el("td"), b = el("button", isOpen ? "Hide" : "Show all", "more"); b.type = "button"; b.dataset.key = key; b.setAttribute("aria-expanded", isOpen); td.append(b); line.append(td);
-      line.addEventListener("click", () => { if (String(getSelection())) return; open = isOpen ? null : key; draw(data); });
+      const td = el("td"), b = el("button", isOpen ? "Hide" : history ? "History" : "Show all", "more"); b.type = "button"; b.dataset.key = key; b.setAttribute("aria-expanded", isOpen); td.append(b); line.append(td);
+      line.addEventListener("click", () => { if (String(getSelection()) || history) return; open = isOpen ? null : key; draw(data); });
     }
+    if (history) line.querySelector(".more").addEventListener("click", () => showHistory(r));
     out.push(line);
     if (isOpen) { const x = el("tr", null, "open"), td = el("td"); td.colSpan = cols.length + 1; td.append(detail(r)); x.append(td); out.push(x); }
   }
@@ -128,9 +138,14 @@ function draw(data) {
   if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
   const none = !data.rows.length;
   $("empty").hidden = !none; $("head").hidden = none;
-  $("empty").textContent = "Nothing here for these filters yet.";
+  $("empty").textContent = ["stock", "changes"].includes(tab) ? "Nothing recorded for these filters yet. Unlimited stock is not listed." : "Nothing here for these filters yet.";
   $("count").textContent = none ? "" : data.rows.length < data.total ? `Newest ${num(data.rows.length)} of ${num(data.total)}` : `${num(data.total)} ${data.total === 1 ? "row" : "rows"}`;
   $("next").hidden = data.rows.length >= data.total || limit >= 5000;
+}
+function showHistory(r) {
+  form.elements.base.value = r.base; form.elements.type.value = r.kind; form.elements.goods.value = r.item;
+  form.elements.session.value = ""; form.elements.starts.checked = true;
+  tab = "changes"; reset();
 }
 function fill(name, values) {
   const s = form.elements[name], had = s.value, list = [["", "All"], ...values], sig = JSON.stringify(list);
@@ -158,6 +173,9 @@ async function load() {
     const [o, data] = await Promise.all([get("/api/options"), get(`/api/${tab}?${q}`)]);
     if (mine !== turn) return;
     for (const n of ["player", "weapon", "target"]) fill(n, o[n].map(v => [v, v]));
+    fill("base", o.base.map(v => [v, v]));
+    const type = form.elements.type.value;
+    fill("goods", o.item.filter(v => !type || v.kind === type).map(v => [v.item, item(v.item)]));
     fill("session", o.session.map(s => [String(s.id), when(s.started) || s.name]));
     const now = tab + JSON.stringify(data);
     if (now !== last) { last = now; draw(data); }
@@ -168,9 +186,9 @@ async function load() {
     $("status").textContent = e instanceof TypeError ? "Not connected. Start start_event_viewer.bat again." : e.message;
   }
 }
-form.addEventListener("change", reset);
+form.addEventListener("change", e => { if (e.target.name === "type") form.elements.goods.value = ""; reset(); });
 form.addEventListener("submit", e => e.preventDefault());
-$("clear").addEventListener("click", () => { form.reset(); for (const n of ["player", "weapon", "target", "session"]) form.elements[n].value = ""; reset(); });
+$("clear").addEventListener("click", () => { form.reset(); for (const n of ["player", "weapon", "target", "session", "base", "goods"]) form.elements[n].value = ""; reset(); });
 $("next").addEventListener("click", () => { limit = Math.min(limit * 5, 5000); load(); });
 (async function tick() { if (!document.hidden) await load(); setTimeout(tick, 2000); })();
 </script></body></html>

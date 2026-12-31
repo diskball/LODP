@@ -1333,6 +1333,27 @@ test("the second landing event still pays points the first one could not", funct
     M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(12); eq(score(), 0, "score while bouncing")
     p.inAir = nil; M.event("S_EVENT_LAND", p); M.run(15); eq(score(), 20, "score after landing")
 end)
+test("warehouse stock is written in full once, then only what changed, down to zero", function()
+    load_kill_log()
+    local function raw() killLog.flush(); local r = {}; for l in M.content[killLog.path]:gmatch("[^\n]+") do if l:find('"kind":"stock"', 1, true) then r[#r + 1] = l end end; return r end
+    local function inv(aim, fuel) return { weapon = { ["weapons.missiles.AIM_120C"] = aim, ["weapons.bombs.Mk_82"] = 50 }, aircraft = { ["F-16C_50"] = 4 }, liquids = { [0] = fuel } } end
+    killLog.recordStock({ Batumi = inv(10, 1000.2), Senaki = inv(10, 5) })
+    killLog.recordStock({ Batumi = inv(10, 1000.4), Senaki = inv(10, 5) })
+    local r = raw(); eq(#r, 2, "lines after two equal reads")
+    has(r[1], '"base":"Batumi"', '"full":true', '"weapons.missiles.AIM_120C":10', '"F-16C_50":4', '"jet fuel":1000')
+    killLog.recordStock({ Batumi = inv(8, 900), Senaki = inv(nil, 5) }) -- Senaki has run out
+    r = raw(); eq(#r, 4, "lines after a change at both")
+    has(r[3], '"full":false', '"weapons.missiles.AIM_120C":8', '"jet fuel":900'); eq(r[3]:find("Mk_82"), nil, "unchanged item")
+    has(r[4], '"weapons.missiles.AIM_120C":0')
+    killLog.recordStock({ Batumi = inv(8, 900), Senaki = inv(nil, 5) }); eq(#raw(), 4, "lines once it stays at zero")
+    killLog.recordStock({ Batumi = "x", Senaki = {} }); eq(next(killLog.failed), nil, "errors")
+end)
+test("unlimited stock is left out", function()
+    load_kill_log(); SWS = { unlimited = { aircraft = true, liquids = true } }
+    killLog.recordStock({ Batumi = { weapon = { Mk_82 = 5 }, aircraft = { ["F-16C_50"] = 4 }, liquids = { [0] = 900 } } })
+    killLog.flush(); local s = M.content[killLog.path]
+    has(s, '"Mk_82":5'); eq(s:find("F-16C_50", 1, true), nil, "aircraft"); eq(s:find('"fuel"', 1, true), nil, "fuel"); eq(next(killLog.failed), nil, "errors")
+end)
 test("cfxPlayerScore scores as before without killLog", function()
     load_score_scripts(); set_score(0)
     die(target("tank"), spawn("F-16C_50", MOB), { weapon_name = "M_61" }); eq(score(), 10, "score")
