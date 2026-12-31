@@ -30,7 +30,7 @@ MISSION EDITOR SETUP
     supplyRed, supplyBlue
                   late-activated groups placed at a side's FARPs when a battle
                   starts  (default FARP_logistics_red, FARP_logistics_blue)
-    supplyDistance  metres from the zone centre to those groups (default 115)
+    supplyDistance  metres from the FARP to those groups (default 115)
 
 WHAT CARRIES OVER AFTER A MAP IS WON
   bank, cfxPlayerScore and the warehouse file. After a campaign win: nothing.
@@ -260,7 +260,8 @@ function campaign.placeSupplies()
     for theZone, state in pairs(campaign.zones) do
         local side = theZone.owner
         if state == "battle" and theZone.zoneType == "FARP" and (side == 1 or side == 2) then
-            local p = theZone:getPoint()
+            -- from the FARP itself, which can stand off the zone centre
+            local p = campaign.airbases[theZone] and campaign.airbases[theZone]:getPoint() or theZone:getPoint()
             campaign.spawnSupply(theZone.name, side, { x = p.x, y = p.z + campaign.supplyDistance })
         end
     end

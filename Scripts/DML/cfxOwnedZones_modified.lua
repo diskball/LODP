@@ -73,6 +73,7 @@ cfxOwnedZones.name = "cfxOwnedZones"
         numKeep. Zones with numKeep >= 1 are unchanged.
 2.6.0 - campaign.lua support: a win needs every airbase and FARP on the active map,
         ends the battle and freezes the zones
+      - late-activated groups no longer count as present in a zone
       - surrender: a few troops facing a large enemy force in the same zone give up
         (surrenderMax, surrenderEnemies)
 
@@ -560,6 +561,15 @@ function cfxOwnedZones.zoneConquered(aZone, theSide, formerOwner) -- 0 = neutral
 
 end
 
+function cfxOwnedZones.activeGroups(groups)
+	local active = {}
+	for _, aGroup in pairs(groups) do 
+		local theUnit = Group.isExist(aGroup) and dcsCommon.getGroupUnit(aGroup)
+		if theUnit and theUnit:isActive() then table.insert(active, aGroup) end 
+	end
+	return active 
+end
+
 function cfxOwnedZones.update()
 	-- to speed this up we might only want to check the first unit 
 	-- in group, and if inside, count the entire group as inside 
@@ -599,6 +609,10 @@ function cfxOwnedZones.update()
 	if cfxOwnedZones.fixWingCap then 
 		allBlue = dcsCommon.combineTables(allBlue, coalition.getGroups(2, Group.Category.AIRPLANE)) 
 	end
+	
+	-- late-activated groups are in these lists too, but not on the map yet 
+	allRed = cfxOwnedZones.activeGroups(allRed)
+	allBlue = cfxOwnedZones.activeGroups(allBlue)
 	
 	local surrenderUnits = nil -- collected once per update, and only if a zone needs it
 	

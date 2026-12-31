@@ -21,7 +21,7 @@ Place it anywhere, with these properties:
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
 
-Optional: `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the zone centre in metres (default 115).
+Optional: `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
 ## 3. Change `ownedZonesConfig`
 
