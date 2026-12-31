@@ -908,6 +908,88 @@ test("a sunk ship does not stop warehouse saves", function()
     if writes < 4 then error("only " .. writes .. " writes") end
 end)
 
+-- Limited stock. The stand-in warehouse behaves like DCS: items at zero are not listed.
+local C120, R77, SD10, MAV, POD = "weapons.missiles.AIM_120C", "weapons.missiles.P_77", "weapons.missiles.SD-10", "weapons.missiles.AGM_65D", "weapons.containers.AAQ-28_LITENING"
+local MK82, HYDRA = "weapons.bombs.Mk_82", "weapons.nurs.HYDRA_70_M151"
+local PATH = "SG\\Missions\\Test Mission_LimitedStock.lua"
+local function load_stock(before, props)
+    M.reset(); M.useFakeFiles(); M.dirs["SG\\Missions"] = true
+    M.setMission({ M.zone("stockConfig", 0, 0, props or {}) })
+    local stock = {}
+    for i, b in ipairs({ { "Anapa-Vityazevo", 0 }, { "Sukhumi", 0 }, { "FARP_1", 1 } }) do
+        local name, items = b[1], { [MAV] = 1000 }; stock[name] = items
+        local ab = M.addAirbase(name, i * 100000, 0, 2)
+        ab.getDesc = function() return { category = b[2] } end
+        ab.getWarehouse = function() return {
+            getInventory = function() local t = {}; for k, n in pairs(items) do if n > 0 then t[k] = n end end; return { weapon = t, aircraft = {}, liquids = {} } end,
+            setItem = function(_, k, n) items[k] = n end, addItem = function(_, k, n) items[k] = (items[k] or 0) + n end } end
+    end
+    Airbase.getByName = function(n) for _, ab in ipairs(world.getAirbases()) do if ab:getName() == n then return ab end end end
+    Warehouse = { getCargoAsWarehouse = function(o) return { getInventory = function() return { weapon = o.items } end } end,
+        getResourceMap = function() local m = { ["weapons.missiles.SA9M33"] = { 4, 4, 34, 85 }, ["weapons.missiles.nothing"] = { 0, 0, 0, 0 } }
+            for _, n in ipairs({ C120, R77, SD10, MAV, POD, MK82, HYDRA }) do m[n] = { 4, 4, 7, 1 } end; return m end }
+    dofile = function(p) assert(loadstring(assert(M.content[p], "no file"), p))() end
+    for i, n in ipairs({ "NEW_DYNAMIC_CARGO", "DYNAMIC_CARGO_LOADED", "DYNAMIC_CARGO_UNLOADED", "DYNAMIC_CARGO_REMOVED" }) do world.event["S_EVENT_" .. n] = 50 + i end
+    if before then before() end
+    M.load("dcsCommon", "cfxZones", "sws"); M.run(10)
+    return stock
+end
+local function crate(name, x, items)
+    local o = { items = items, x = x, alive = true }
+    function o:getName() return name end
+    function o:getPoint() return { x = self.x, y = 0, z = 0 } end
+    function o:isExist() return self.alive end
+    StaticObject.getByName = function(n) return n == name and o.alive and o or nil end
+    return o, function(what) for _, h in ipairs(M.handlers) do h:onEvent({ id = world.event["S_EVENT_" .. what], initiator = o }) end end
+end
+test("bases start with limited stock, the long-range missiles mostly at home", function()
+    M.files, M.content = {}, {}
+    local stock = load_stock()
+    for _, m in ipairs({ C120, R77, SD10 }) do
+        eq(stock["Anapa-Vityazevo"][m], 48, m .. " at home"); eq(stock.Sukhumi[m], 10, m .. " at a MOB"); eq(stock.FARP_1[m] or 0, 0, m .. " at a FARP")
+    end
+    eq(stock.Sukhumi[MAV], 100, "Maverick"); eq(stock.FARP_1[MK82], 80, "Mk 82"); eq(stock.FARP_1[HYDRA], 800, "Hydra")
+    eq(stock.FARP_1[POD], 1000, "pod"); eq(stock.Sukhumi["weapons.missiles.SA9M33"], nil, "SAM")
+    local other = load_stock(nil, { baseLongRange = "4" }); eq(other.Sukhumi[C120], 4, "number from the zone")
+end)
+test("used stock, items at zero included, is the same after a restart", function()
+    M.files, M.content = {}, {}
+    local stock = load_stock()
+    stock.Sukhumi[C120], stock.Sukhumi[MAV], stock.FARP_1[R77] = 0, 93, 6
+    M.run(130)
+    for round = 1, 2 do
+        stock = load_stock()
+        eq(stock.Sukhumi[C120], 0, "AIM-120C, all used"); eq(stock.Sukhumi[MAV], 93, "Maverick"); eq(stock.FARP_1[R77], 6, "delivered R-77")
+        eq(stock.Sukhumi[R77], 10, "untouched R-77"); M.run(130)
+    end
+    stock = load_stock(function() campaign, persistence = { active = true, airbases = {} }, { startedFresh = true, mainDir = "SG\\Missions\\" } end)
+    eq(stock["Anapa-Vityazevo"][C120], 48, "after a campaign win"); eq(stock.FARP_1[R77] or 0, 0, "after a campaign win")
+end)
+test("the save from unlimited stock is left alone, and the database gets the zeros", function()
+    M.files, M.content = {}, {}
+    M.files["SG\\Missions\\Test Mission_SimpleWarehouse.lua"] = 1
+    local seen
+    local stock = load_stock(function() killLog = { recordStock = function(t) seen = t end } end)
+    killLog = nil
+    eq(stock.Sukhumi[C120], 10, "AIM-120C"); eq(M.files["SG\\Missions\\Test Mission_SimpleWarehouse.lua"], 1, "old save")
+    eq(seen.FARP_1.weapon[C120], 0, "zero for the database"); eq(SWS.unlimited.aircraft, true, "aircraft")
+end)
+test("a crate on its way at a restart goes back to its base, a delivered or lost one does not", function()
+    M.files, M.content = {}, {}
+    local function fly(steps) -- a crate with 4 AIM-120C from Anapa
+        M.files, M.content = {}, {}
+        local stock = load_stock(); stock["Anapa-Vityazevo"][C120] = 44
+        local o, event = crate("Pilot|12:00|PKG1", 100000, { [C120] = 4 }); event("NEW_DYNAMIC_CARGO")
+        steps(o, event); M.run(130); StaticObject.getByName = function() end
+        return load_stock()["Anapa-Vityazevo"][C120]
+    end
+    eq(fly(function() end), 48, "not picked up")
+    eq(fly(function(o, event) event("DYNAMIC_CARGO_LOADED"); o.x = 150000 end), 48, "in the air")
+    eq(fly(function(o, event) event("DYNAMIC_CARGO_LOADED"); o.x = 150000; event("DYNAMIC_CARGO_UNLOADED") end), 48, "put down in a field")
+    eq(fly(function(o, event) event("DYNAMIC_CARGO_LOADED"); o.x = 201000; event("DYNAMIC_CARGO_UNLOADED") end), 44, "delivered at Sukhumi")
+    eq(fly(function(o, event) event("DYNAMIC_CARGO_LOADED"); o.alive = false end), 44, "shot down")
+end)
+
 -- ---- save folder and mission name ------------------------------------------------------------
 local function shown(text) -- on screen, not only in the log
     for _, m in ipairs(M.messages) do
