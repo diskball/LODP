@@ -3185,9 +3185,12 @@ function dcsCommon.latLon2Text(lat, lon)
 end
 
 -- get mission name. If mission file name without ".miz"
+-- A server can block the lookup. Saves are named after the mission, so then use a fixed name.
 function dcsCommon.getMissionName()
-	local mn = net.dostring_in("gui", "return DCS.getMissionName()")
-	return mn
+	local ok, mn = pcall(net.dostring_in, "gui", "return DCS.getMissionName()")
+	if ok and type(mn) == "string" and mn ~= "" then return mn end
+	env.warning("dcsCommon: the server blocks the mission name lookup, using 'LODP'")
+	return "LODP"
 end
 
 function dcsCommon.numberArrayFromString(inString, default) -- moved from cfxZones

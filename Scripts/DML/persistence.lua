@@ -572,7 +572,7 @@ function persistence.readConfigZone()
 		end
 	end
 	
-	persistence.serverDir = theZone:getStringFromZoneProperty("serverDir", "Missions\\")
+	persistence.serverDir = theZone:getStringFromZoneProperty("serverDir", "Missions\\"):gsub("/", "\\")
 	persistence.sharedDir = "DML-Shared-Data\\" -- hard-wired!
 
 	if hasConfig then 
@@ -638,6 +638,19 @@ function persistence.GC()
 	persistence.hasData = false 
 end 
 
+-- create every missing folder of path below root 
+function persistence.makePath(root, path)
+	local dir = root:gsub("\\+$", "")
+	for part in path:gmatch("[^\\]+") do 
+		dir = dir .. "\\" .. part 
+		if not lfs.attributes(dir) then 
+			local ok, mkErr = lfs.mkdir(dir)
+			if not ok then return false, dir .. ": " .. tostring(mkErr) end 
+		end
+	end
+	return true 
+end
+
 function persistence.start()
 	-- lib check 
 	if not dcsCommon.libCheck then 
@@ -676,6 +689,8 @@ function persistence.start()
 
 	-- lets see if we can access the server's mission directory and 
 	-- save directory 	
+	local ok, mkErr = persistence.makePath(persistence.root, persistence.serverDir)
+	if not ok then persistence.whyNot = tostring(mkErr) end 
 	if persistence.isDir(mainDir) then 
 		if persistence.verbose then 
 			trigger.action.outText("persistence: main dir is <" .. mainDir .. ">", 30)
@@ -787,11 +802,11 @@ end
 --
 
 if not persistence.start() then 
-	if persistence.verbose then 
-		trigger.action.outText("+++ persistence not available", 30)
-	end
+	trigger.action.outText("+++persistence: WARNING - NOTHING WILL BE SAVED. " 
+		.. (persistence.whyNot or "Are lfs and io available, and is the save folder writable?"), 60)
 	-- we do NOT remove the methods so we don't crash 
 else
+	trigger.action.outText("+++persistence: saves are in " .. persistence.mainDir, 30)
 	-- bank and cfxOwnedZones only sign up if persistence is already there.
 	-- If they loaded first, sign them up now and give them their data.
 	for name, module in pairs({bank = bank, cfxOwnedZones = cfxOwnedZones}) do 

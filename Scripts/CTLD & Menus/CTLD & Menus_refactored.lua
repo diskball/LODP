@@ -166,14 +166,11 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     if lfs then
         ctldInstance.saveinterval = 1800
         local missionName = dcsCommon.getMissionName()
-        if not missionName or missionName == "" then
-            missionName = "LODP"  -- the server blocked the mission name lookup
-            env.warning("CTLD: mission name not available, saving under 'LODP'")
-        end
         ctldInstance.filename = (coalitionSide == coalition.side.RED) and (missionName .. "_ctld_red.csv") or (missionName .. "_ctld_blue.csv")
-        ctldInstance.filepath = lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves\\"
+        local mainDir = persistence and persistence.mainDir or (lfs.writedir() .. "Missions\\") -- serverDir in persistenceConfig
+        ctldInstance.filepath = mainDir .. missionName .. "_CTLD_Saves\\"
         -- Moose does not create the folder, and stops saving after one failed save.
-        for _, dir in ipairs({ lfs.writedir() .. "Missions", lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves" }) do
+        for _, dir in ipairs({ (mainDir:gsub("\\$", "")), mainDir .. missionName .. "_CTLD_Saves" }) do
             if not lfs.attributes(dir) then
                 local made, mkErr = lfs.mkdir(dir)
                 if not made then

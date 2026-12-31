@@ -98,7 +98,15 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 
 Zone names don't have to match the DCS airbase names. The script uses the nearest airbase within 5 km of the zone centre. It also ignores the `owner` that the Anapa and Tbilisi load zones carry.
 
-## 6. Test in DCS
+## 6. Choose the save folder
+
+Set `serverDir` in the `persistenceConfig` zone to the folder for this mission's saves, for example `Missions\LODP_Test`. It starts from the Saved Games folder of the DCS version that runs the mission, and it is created if it is missing. The default is `Missions`.
+
+All saves go there: units, zones, money and scores in `<mission name> (data)`, CTLD units in `<mission name>_CTLD_Saves`, and stock in `<mission name>_SimpleWarehouse.lua`. A message at mission start names the folder, or says that nothing will be saved.
+
+If the server blocks the mission name lookup, every save uses the name `LODP` instead. Renaming the mission file then no longer starts a new campaign. To start one, move the saves out of the folder or set another `serverDir`.
+
+## 7. Test in DCS
 
 The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check these in the simulator:
 
@@ -107,4 +115,4 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 3. Do the supply trucks stand clear of the pads, and do they rearm and refuel helicopters?
 4. Do surrendering troops disappear, and does the base then change hands?
 
-To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign.
+To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

@@ -50,10 +50,10 @@ You can configure a custom directory for the save file here if needs be.
 --]]
 
 SWS={} --don't touch
--- LODP: one file per mission, and a fixed name if the server hides the mission name
-local missionName = dcsCommon and dcsCommon.getMissionName() or ""
-if missionName == "" then missionName = "LODP" end
-SWS.filepath = lfs.writedir().."Missions\\"..missionName.."_SimpleWarehouse.lua" --the file location is the root of your DCS instance Saved Games\DCS\ folder
+-- LODP: one file per mission, in the folder that persistence uses (serverDir in persistenceConfig)
+local missionName = dcsCommon and dcsCommon.getMissionName() or "LODP"
+local saveDir = persistence and persistence.mainDir or lfs.writedir().."Missions\\"
+SWS.filepath = saveDir..missionName.."_SimpleWarehouse.lua"
 SWS.backupPath = SWS.filepath:gsub("%.lua$", ".bak.lua")
 SWS.updateDelaySeconds = 60 --edit this, in testing there was no discernible impact.
 

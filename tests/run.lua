@@ -693,6 +693,48 @@ test("a sunk ship does not stop warehouse saves", function()
     if writes < 4 then error("only " .. writes .. " writes") end
 end)
 
+-- ---- save folder and mission name ------------------------------------------------------------
+local function in_folder(dir)
+    local wrong = {}
+    for path in pairs(M.files) do if path:find(dir, 1, true) ~= 1 then wrong[#wrong + 1] = path end end
+    eq(table.concat(wrong, ", "), "", "files outside " .. dir)
+end
+for _, dir in ipairs({ "Missions\\LODP_Test", "Missions/LODP_Test/" }) do
+    test("every script saves in serverDir <" .. dir .. "> and the folder is created", function()
+        load_ctld(false, 0) -- sets up the Moose stand-ins
+        M.reset(); M.files, M.content, M.ctlds = {}, {}, {}
+        M.dirs = { SG = true }
+        M.setMission({ M.zone("persistenceConfig", 0, 0, { serverDir = dir }) })
+        M.addAirbase("Front", 0, 0, 0).getWarehouse = function() return { getInventory = function() return {} end } end
+        M.load("dcsCommon", "cfxZones", "persistence", "bank", "CTLD & Menus_refactored", "sws")
+        eq(persistence.active, true, "saving is on"); eq(persistence.doSaveMission() ~= false, true, "saved")
+        M.run(2000)
+        local base = "SG\\Missions\\LODP_Test\\"
+        in_folder(base)
+        for _, file in ipairs({ "Test Mission (data)\\Test Mission Data.txt", "Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv", "Test Mission_SimpleWarehouse.lua" }) do
+            eq(M.files[base .. file] ~= nil, true, file)
+        end
+        eq(M.said("SG\\Missions\\LODP_Test\\"), true, "folder named on screen")
+    end)
+end
+for what, lookup in pairs({ ["fails"] = function() error("not allowed") end, ["returns nothing"] = function() end, ["returns an empty name"] = function() return "" end }) do
+    test("saving works under a fixed name when the mission name lookup " .. what, function()
+        M.useFakeFiles(); M.dirs["SG\\Missions"] = true
+        net.dostring_in = lookup
+        M.setMission({ M.zone("persistenceConfig", 0, 0, {}) })
+        M.load("dcsCommon", "cfxZones", "persistence")
+        eq(persistence.active, true, "saving is on"); persistence.doSaveMission()
+        eq(M.files["SG\\Missions\\LODP (data)\\LODP Data.txt"], 1, "save file")
+    end)
+end
+test("a save folder that cannot be created is reported", function()
+    M.useFakeFiles(); M.dirs = { SG = true }
+    lfs.mkdir = function() return nil, "disk is full" end
+    M.setMission({ M.zone("persistenceConfig", 0, 0, { serverDir = "Missions\\LODP_Test" }) })
+    M.load("dcsCommon", "cfxZones", "persistence")
+    eq(persistence.active, false, "saving is on"); eq(M.said("NOTHING WILL BE SAVED"), true, "warning")
+end)
+
 -- ---- runner ----------------------------------------------------------------------------------
 if arg[1] then
     M = dofile("tests/mock_dcs.lua")
