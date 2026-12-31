@@ -119,12 +119,13 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 | `baseRockets` | `2000` | at the other airfields |
 | `farpRockets` | `800` | at FARPs |
 | `equipment` | `1000` | fuel tanks, pods and racks, at every base |
-| `longRange` | `AIM-120, R-77, P-77, SD-10, PL-12` | how the names of long-range missiles begin |
+| `longRange` | `AIM-120, AIM-54, R-77, P-77, SD-10, PL-12` | how the names of long-range missiles begin |
 | `homeBases` | `Anapa-Vityazevo, Tbilisi-Lochini` | DCS names of the home bases |
 
 - In each warehouse, turn off unlimited munitions and turn on dynamic cargo. Aircraft and fuel stay unlimited. The script corrects amounts in the mission that differ from the zone.
 - Stock is saved about once a minute and at every "Save Mission", in `<mission name>_LimitedStock.lua`. The file holds only what differs from the starting stock, zeros included.
 - Nothing refills the stock except cargo flights, weapons brought back and a new campaign.
+- A missile added to `longRange` during a campaign is lowered once to the long-range amount at bases that hold more. Bases that hold less are not refilled.
 - A cargo crate that hasn't been delivered when the mission stops is gone after the restart. Its weapons go back to the base it was packed at. Those of a destroyed crate are lost.
 - Without a `stockConfig` zone, the stock script works as before.
 

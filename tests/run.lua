@@ -909,6 +909,7 @@ test("a sunk ship does not stop warehouse saves", function()
 end)
 
 -- Limited stock. The stand-in warehouse behaves like DCS: items at zero are not listed.
+local C54, A54 = "weapons.missiles.AIM_54C_Mk47", "weapons.missiles.AIM_54"
 local C120, R77, SD10, MAV, POD = "weapons.missiles.AIM_120C", "weapons.missiles.P_77", "weapons.missiles.SD-10", "weapons.missiles.AGM_65D", "weapons.containers.AAQ-28_LITENING"
 local MK82, HYDRA = "weapons.bombs.Mk_82", "weapons.nurs.HYDRA_70_M151"
 local PATH = "SG\\Missions\\Test Mission_LimitedStock.lua"
@@ -927,7 +928,7 @@ local function load_stock(before, props)
     Airbase.getByName = function(n) for _, ab in ipairs(world.getAirbases()) do if ab:getName() == n then return ab end end end
     Warehouse = { getCargoAsWarehouse = function(o) return { getInventory = function() return { weapon = o.items } end } end,
         getResourceMap = function() local m = { ["weapons.missiles.SA9M33"] = { 4, 4, 34, 85 }, ["weapons.missiles.nothing"] = { 0, 0, 0, 0 } }
-            for _, n in ipairs({ C120, R77, SD10, MAV, POD, MK82, HYDRA }) do m[n] = { 4, 4, 7, 1 } end; return m end }
+            for _, n in ipairs({ C54, A54, C120, R77, SD10, MAV, POD, MK82, HYDRA }) do m[n] = { 4, 4, 7, 1 } end; return m end }
     dofile = function(p) assert(loadstring(assert(M.content[p], "no file"), p))() end
     for i, n in ipairs({ "NEW_DYNAMIC_CARGO", "DYNAMIC_CARGO_LOADED", "DYNAMIC_CARGO_UNLOADED", "DYNAMIC_CARGO_REMOVED" }) do world.event["S_EVENT_" .. n] = 50 + i end
     if before then before() end
@@ -945,7 +946,7 @@ end
 test("bases start with limited stock, the long-range missiles mostly at home", function()
     M.files, M.content = {}, {}
     local stock = load_stock()
-    for _, m in ipairs({ C120, R77, SD10 }) do
+    for _, m in ipairs({ C120, R77, SD10, C54, A54 }) do
         eq(stock["Anapa-Vityazevo"][m], 48, m .. " at home"); eq(stock.Sukhumi[m], 10, m .. " at a MOB"); eq(stock.FARP_1[m] or 0, 0, m .. " at a FARP")
     end
     eq(stock.Sukhumi[MAV], 100, "Maverick"); eq(stock.FARP_1[MK82], 80, "Mk 82"); eq(stock.FARP_1[HYDRA], 800, "Hydra")
@@ -964,6 +965,26 @@ test("used stock, items at zero included, is the same after a restart", function
     end
     stock = load_stock(function() campaign, persistence = { active = true, airbases = {} }, { startedFresh = true, mainDir = "SG\\Missions\\" } end)
     eq(stock["Anapa-Vityazevo"][C120], 48, "after a campaign win"); eq(stock.FARP_1[R77] or 0, 0, "after a campaign win")
+end)
+test("AIM-54s saved before they were limited are lowered once, and nothing is refilled", function()
+    M.files, M.content = {}, {}
+    local old = { longRange = "AIM-120, R-77, P-77, SD-10, PL-12" }
+    local stock = load_stock(nil, old)
+    eq(stock["Anapa-Vityazevo"][C54], 200, "before, at home"); eq(stock.FARP_1[C54], 40, "before, at a FARP")
+    stock["Anapa-Vityazevo"][C54], stock.Sukhumi[C54], stock.FARP_1[C54] = 150, 6, 35
+    stock.Sukhumi[A54], stock.Sukhumi[MAV], stock.Sukhumi[C120], stock.FARP_1[R77] = 0, 93, 14, 6
+    local _, event = crate("Pilot|12:00|PKG1", 200000, { [A54] = 4, [C54] = 30 }); event("NEW_DYNAMIC_CARGO")
+    M.run(130); StaticObject.getByName = function() end
+    for _, path in ipairs({ PATH, (PATH:gsub("%.lua$", ".bak.lua")) }) do -- older saves have no such line
+        local text, n = M.content[path]:gsub("SWS.savedLongRange = [^\n]*\n", ""); eq(n, 1, "line in " .. path); M.content[path] = text
+    end
+    stock = load_stock()
+    eq(stock["Anapa-Vityazevo"][C54], 48, "at home"); eq(stock["Anapa-Vityazevo"][A54], 48, "untouched, at home")
+    eq(stock.Sukhumi[C54], 10, "6 left and 30 back from a crate"); eq(stock.Sukhumi[A54], 4, "none left and 4 back from a crate")
+    eq(stock.FARP_1[C54], 0, "at a FARP"); eq(stock.FARP_1[A54] or 0, 0, "untouched, at a FARP")
+    eq(stock.Sukhumi[MAV], 93, "Maverick"); eq(stock.Sukhumi[C120], 14, "delivered AIM-120C"); eq(stock.FARP_1[R77], 6, "delivered R-77")
+    stock.FARP_1[C54], stock.Sukhumi[C54] = 4, 3; M.run(130)
+    stock = load_stock(); eq(stock.FARP_1[C54], 4, "delivered later"); eq(stock.Sukhumi[C54], 3, "used later")
 end)
 test("the save from unlimited stock is left alone, and the database gets the zeros", function()
     M.files, M.content = {}, {}

@@ -75,7 +75,7 @@ if cfg then
     end
     return found
   end
-  SWS.longRange = list("longRange", "AIM-120, R-77, P-77, SD-10, PL-12") -- how their names begin
+  SWS.longRange = list("longRange", "AIM-120, AIM-54, R-77, P-77, SD-10, PL-12") -- how their names begin
   SWS.homeBases = list("homeBases", "Anapa-Vityazevo, Tbilisi-Lochini")
   SWS.unlimited = { aircraft = true, liquids = true }
   SWS.crateRange = cfg:getNumberFromZoneProperty("crateRange", 3000)
@@ -205,6 +205,26 @@ function SWS.setStartingStock()
   end)
 end
 
+--- A save made before a missile became long-range holds its old, higher amounts. Lower those once.
+--- The next save names the missile, so later deliveries above the starting amount stay.
+function SWS.lowerNewLimits()
+  local before = {} -- saves from before this list was saved had these
+  for start in (SWS.savedLongRange or "aim120,r77,p77,sd10,pl12"):gmatch("[^,]+") do before[#before + 1] = start end
+  local function limited(item, starts)
+    local name = simple(item:match("^weapons%.missiles%.(.+)$") or "")
+    for _, start in ipairs(starts) do if name:sub(1, #start) == start then return true end end
+  end
+  eachBase(function(base, w, kind)
+    for item, amount in pairs(w:getInventory().weapon or {}) do
+      local most = SWS.limits[kind].longRange
+      if amount > most and limited(item, SWS.longRange) and not limited(item, before) then
+        w:setItem(item, most)
+        env.info("Simple Warehouse Saving: " .. base .. ": " .. item .. " lowered from " .. amount .. " to " .. most)
+      end
+    end
+  end)
+end
+
 --- The items DCS reports somewhere. Some names are known to DCS but never listed, and
 --- those must not count as "zero left".
 function SWS.findItems()
@@ -303,7 +323,8 @@ end
 
 function serializeWarehouseContents()
    SWS.newMissionStr = SWS.IntegratedserializeWithCycles("SWS.SimpleWarehouse",SWS.limits and SWS.changes() or SWS.airbaseContents)
-     .. (SWS.limits and SWS.IntegratedserializeWithCycles("SWS.savedCrates", SWS.crates) or "") .. "SWS.complete = true\n"
+     .. (SWS.limits and SWS.IntegratedserializeWithCycles("SWS.savedCrates", SWS.crates)
+       .. SWS.IntegratedserializeWithCycles("SWS.savedLongRange", table.concat(SWS.longRange, ",")) or "") .. "SWS.complete = true\n"
    return timer.getTime() + SWS.updateDelaySeconds
 end
 
@@ -318,7 +339,7 @@ function loadWarehouseContents()
  -- LODP: a file cut short can still run, so look for its last line as well.
  -- Files from before this change have no such line and count only if nothing better exists.
  local function read(path)
-   SWS.SimpleWarehouse, SWS.complete, SWS.savedCrates = nil, nil, nil
+   SWS.SimpleWarehouse, SWS.complete, SWS.savedCrates, SWS.savedLongRange = nil, nil, nil, nil
    return pcall(dofile, path) and type(SWS.SimpleWarehouse) == "table"
  end
  local found = (read(SWS.filepath) and SWS.complete) or (read(SWS.backupPath) and SWS.complete)
@@ -378,6 +399,7 @@ if SWS.limits then
         for item, amount in pairs(airbase and crate.weapon or {}) do pcall(function() airbase:getWarehouse():addItem(item, amount) end) end
         env.info("Simple Warehouse Saving: crate " .. name .. " went back to " .. tostring(crate.base))
       end
+      SWS.lowerNewLimits()
     end
     world.addEventHandler(SWS.cargoEvents)
     SWS.startSaving(2)
