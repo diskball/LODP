@@ -25,6 +25,7 @@ cfxPlayerScore.firstSave = true -- to force overwrite
           - updateScoreForPlayer() supports reason and data 
           - invokeCB when scoring 
     5.4.0 - points can depend on the weapon, through killLog
+          - a kill that DCS reports twice scores once 
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
           to faction now, reverse invocation direction with PlayerScore
@@ -740,7 +741,21 @@ function cfxPlayerScore.weaponScore(killer, victim, score, theEvent)
     return score 
 end
 
+-- DCS can report one kill more than once: unit lost before kill, or a second 
+-- kill when the wreck hits the ground. Only the first one scores 
+cfxPlayerScore.scoredKills = {} -- [victim name] = time 
+cfxPlayerScore.repeatWindow = 120 -- seconds 
+function cfxPlayerScore.isRepeatedKill(victim)
+    local name = victim.getName and victim:getName()
+    if not name then return false end 
+    local now, last = timer.getTime(), cfxPlayerScore.scoredKills[name]
+    if last and now - last < cfxPlayerScore.repeatWindow then return true end 
+    cfxPlayerScore.scoredKills[name] = now 
+    return false 
+end
+
 function cfxPlayerScore.processKill(killer, victim, theEvent)
+    if cfxPlayerScore.isRepeatedKill(victim) then return end 
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter process kill", 30) end 
     local killerName = killer:getPlayerName()
     if not killerName then killerName = "<nil>" end
@@ -1270,6 +1285,11 @@ function cfxPlayerScore.isScoreEvent(theEvent)
 end
 
 function cfxPlayerScore:onEvent(theEvent)
+    if theEvent.id == 15 and theEvent.initiator and theEvent.initiator.getName then 
+        -- a new unit can reuse the name of a dead one 
+        local uName = theEvent.initiator:getName()
+        if uName then cfxPlayerScore.scoredKills[uName] = nil end 
+    end 
     if cfxPlayerScore.isScoreEvent(theEvent) then 
         cfxPlayerScore.handleScoreEvent(theEvent)
     end 
