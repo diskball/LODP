@@ -127,8 +127,26 @@ function campaign.readConfigZone(theZone)
     for n = 2, campaign.lastMap - 1 do campaign.deadline[n] = theZone:getNumberFromZoneProperty("sundays" .. n, 0) end
 end
 
+function campaign.resume(saved)
+    campaign.savedSupplies = saved.supplies or {}
+    campaign.sundays = tonumber(saved.sundays) or 0
+    campaign.heldTime = { tonumber(saved.heldRed) or 0, tonumber(saved.heldBlue) or 0 }
+end
+
 function campaign.isBattleMap(n)
     return type(n) == "number" and n > 1 and n < campaign.lastMap and n == math.floor(n)
+end
+
+--- The zones fought over on a map, as text. A save made with other ones is from another battle.
+function campaign.layout(map)
+    local names = {}
+    for _, theZone in pairs(cfxZones.zones) do
+        if theZone:hasProperty("owner") and not isLoadzone(theZone) and theZone:getNumberFromZoneProperty("campaignMap", -1) == map then
+            names[#names + 1] = theZone.name
+        end
+    end
+    table.sort(names)
+    return table.concat(names, ",")
 end
 
 --- Work out which map this is, and what of the save may be used on it.
@@ -145,10 +163,11 @@ function campaign.loadData()
         campaign.map = tonumber(saved.nextMap)
     elseif saved and campaign.isBattleMap(tonumber(saved.map)) then
         campaign.map = tonumber(saved.map)
-        campaign.savedSupplies = saved.supplies or {}
-        campaign.sundays = tonumber(saved.sundays) or 0
-        campaign.heldTime = { tonumber(saved.heldRed) or 0, tonumber(saved.heldBlue) or 0 }
-        return -- same battle, use the whole save
+        if saved.layout == campaign.layout(campaign.map) then
+            campaign.resume(saved)
+            return -- same battle, use the whole save
+        end
+        say("campaign: map " .. campaign.map .. " has other bases than in the save, so its battle starts over. Money and scores stay.")
     elseif not next(persistence.missionData or {}) then
         return -- nothing was saved
     end
@@ -676,7 +695,7 @@ function campaign.saveData()
     for name, s in pairs(campaign.supplies) do
         if s.group:IsAlive() then supplies[name] = { side = s.side, point = s.point, units = dcsCommon.unitsLeft(s.group) } end
     end
-    return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies,
+    return { map = campaign.map, layout = campaign.layoutNow, nextMap = campaign.nextMap, supplies = supplies,
         season = campaign.season, sundays = campaign.sundays, heldRed = campaign.heldTime[1], heldBlue = campaign.heldTime[2] }
 end
 
@@ -732,6 +751,7 @@ function campaign.start()
     end
     campaign.active = true
     campaign.loadData()
+    campaign.layoutNow = campaign.layout(campaign.map) -- before closed zones lose their owner
     persistence.registerModule("campaign", { persistData = campaign.saveData })
     campaign.sortZones()
     campaign.findAirbases()

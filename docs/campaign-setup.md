@@ -70,20 +70,20 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `FARP_FK24` | 0 | neutral (change) |
 | `Blue Factory 2` | 2 | blue |
 | `Sukhumi-Babushara` | 3 | blue (change) |
-| `Batumi` | 3 | blue (change) |
-| `FARP_FH66` | 3 | blue (change) |
+| `Batumi` | 3 | neutral (change) |
+| `FARP_FH66` | 0 | neutral (change) |
 | `FARP_FH86` | 3 | blue (change) |
 | `FARP_GH02` | 3 | blue (change) |
-| `FARP_KQ73` | 3 | blue |
+| `FARP_KQ73` | 0 | neutral (change) |
 | `Senaki-Kolkhi` | 3 | red |
-| `Mineralnye Vody` | 3 | red (change) |
+| `Mineralnye Vody` | 0 | neutral (change) |
 | `FARP_GH30` | 3 | red |
 | `FARP_KM56` | 3 | red |
-| `FARP_KP98` | 3 | red (change) |
-| `FARP_LP15` | 3 | red (change) |
+| `FARP_KP98` | 0 | neutral (change) |
+| `FARP_LP15` | 0 | neutral (change) |
 | `FARP_GJ21` | 3 | neutral |
-| `FARP_GJ35` | 3 | neutral |
-| `FARP_KQ61` | 3 | neutral (change) |
+| `FARP_GJ35` | 0 | neutral |
+| `FARP_KQ61` | 0 | neutral (change) |
 | `Neutral Factory` | 3 | neutral |
 | `Nalchik` | 4 | blue |
 | `FARP_LP52` | 4 | blue |
@@ -94,7 +94,7 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `Tbilisi-Lockini` | 5 | red |
 | `Red Factory 1` | 5 | red |
 
-`campaignMap` 0 closes a base on every map. The five FARPs with 0 are closed so that maps 2 and 4 are the same size: five bases, of which the attacker holds three. A zone with an `owner` but no valid `campaignMap` is closed too, and a message names it.
+`campaignMap` 0 closes a base on every map. That is how map 2 has five bases, like map 4, and map 3 the eight along the coast. On map 3 each side starts with three; Batumi and FARP_GJ21 are neutral. `Mineralnye Vody` has 0 as well, but `forward4Blue` opens it on map 4. If you change which zones a map has, a running battle on it starts over, while money, scores and the Sunday count stay. A zone with an `owner` but no valid `campaignMap` is closed too, and a message names it.
 
 Forward bases get the same air defence group as a MOB, for the side that uses them, at one of their `MOB_DEFENCES_..._1` and `_2` zones. If a unit would stand on a runway, in water or on a parking spot there, the script moves the group to a clear spot nearby.
 
@@ -104,7 +104,7 @@ Changes that make the two sides equal:
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
 | `Nalchik` | two trigger zones, `MOB_DEFENCES_Nalchik_1` and `_2`, for its air defence as a forward base on map 3 |
-| `Nalchik`, `Mozdok`, `FARP_KQ61` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
+| `Nalchik`, `Mozdok` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
 | `Gudauta`, `Nalchik` | also `garrisonAtStart` = `true`: the attacker's airfield starts with a garrison on maps 2 and 4. On map 3 Nalchik is a forward base and gets none |
 | `Blue Factory 2`, `Red Factory 2` | `garrison` = `true` and `garrisonAtStart` = `true`: each starts with the side that was pushed back onto its map, and with a garrison |
 | `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
