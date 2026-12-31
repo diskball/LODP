@@ -21,7 +21,7 @@ Place it anywhere, with these properties:
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
 
-Optional: `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
+Optional: `homeRadius` is how close to its own home zones a CTLD unit must stand to survive a map change (default 10000 metres). `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
 ## 3. Change `ownedZonesConfig`
 
@@ -93,6 +93,7 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 
 - Make the placed FARP supply trucks late-activated, or delete them. At the start of a battle the script places a truck group at every FARP that has an owner. Trucks left on the old side would make the FARP contested.
 - Do the same with other placed units that stand in a zone whose owner changes.
+- Placed ground units outside the active map need nothing: at every start the script removes active ground groups whose nearest zone is closed. FARP pads, shelters and other static objects stay.
 - Set limited stock in the warehouses. Unlimited stock can't carry over. Put FOX-3 missiles only at Anapa and Tbilisi.
 
 Zone names don't have to match the DCS airbase names. The script uses the nearest airbase within 5 km of the zone centre. It also ignores the `owner` that the Anapa and Tbilisi load zones carry.

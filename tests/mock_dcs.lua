@@ -218,16 +218,19 @@ lfs = {
     mkdir = function(p) p = clean(p); if not M.dirs[parent(p)] then return nil, "No such file or directory" end; M.dirs[p] = true; return true end,
 }
 M.realOpen = io.open
+M.content = {} -- [path] = text
 function M.useFakeFiles()
     io.open = function(p, mode)
         p = clean(p)
         if mode and mode:find("w") then
             if not M.dirs[parent(p)] then return nil, p .. ": No such file or directory" end
             M.files[p] = (M.files[p] or 0) + 1
-            return { write = function() end, close = function() end }
+            M.content[p] = ""
+            return { write = function(_, text) M.content[p] = M.content[p] .. text end, close = function() end }
         end
-        if not M.files[p] then return nil end
-        return { read = function() return "{}" end, close = function() end }
+        if not M.files[p] and not M.content[p] then return nil end
+        return { read = function() return M.content[p] or "{}" end, close = function() end,
+                 lines = function() return (M.content[p] or ""):gmatch("[^\n]+") end }
     end
 end
 --- Start the mission again: the files stay, everything else goes.

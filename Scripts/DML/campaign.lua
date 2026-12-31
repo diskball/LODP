@@ -31,9 +31,15 @@ MISSION EDITOR SETUP
                   late-activated groups placed at a side's FARPs when a battle
                   starts  (default FARP_logistics_red, FARP_logistics_blue)
     supplyDistance  metres from the FARP to those groups (default 115)
+    homeRadius    CTLD units this close to their own home zones survive a map
+                  change (default 10000 metres)
 
 WHAT CARRIES OVER AFTER A MAP IS WON
-  bank, cfxPlayerScore and the warehouse file. After a campaign win: nothing.
+  bank, cfxPlayerScore, the warehouse file and CTLD units at their side's home base.
+  After a campaign win: nothing.
+
+UNITS OUTSIDE THE ACTIVE MAP
+  Placed ground groups whose nearest zone is closed are removed at every start.
 --]]
 
 campaign = {}
@@ -46,6 +52,7 @@ campaign.active = false      -- true once a campaignConfig zone was found
 campaign.map = nil           -- the map being fought
 campaign.nextMap = nil       -- set when this map has been won
 campaign.over = false        -- true after this map was won, whatever comes next
+campaign.homes = {}          -- [zone] = side, zones of the first and last map
 campaign.zones = {}          -- [zone] = "battle" | "fixed" | "closed", bases and factories
 campaign.airbases = {}       -- [zone] = DCS airbase
 campaign.closedAirbases = {} -- [lower case airbase name] = true
@@ -80,6 +87,7 @@ function campaign.readConfigZone(theZone)
         theZone:getStringFromZoneProperty("supplyBlue", "FARP_logistics_blue"),
     }
     campaign.supplyDistance = theZone:getNumberFromZoneProperty("supplyDistance", 115)
+    campaign.homeRadius = theZone:getNumberFromZoneProperty("homeRadius", 10000)
     campaign.config = theZone
 end
 
@@ -139,6 +147,7 @@ function campaign.sortZones()
             theZone.campaignBase = isBase(theZone)
             if map == 1 or map == campaign.lastMap then
                 campaign.zones[theZone] = "fixed"
+                campaign.homes[theZone] = map == 1 and 2 or 1
             elseif forward[theZone] and map ~= campaign.map then
                 campaign.zones[theZone] = "fixed"
                 theZone.owner = forward[theZone]
@@ -197,16 +206,30 @@ function campaign.isClosedAirbase(name)
     return campaign.active and campaign.closedAirbases[name:lower()] == true
 end
 
+--- State of the zone nearest to a point. basesOnly leaves out factories.
+function campaign.nearestState(point, basesOnly)
+    local state, bestDist = nil, math.huge
+    for theZone, itsState in pairs(campaign.zones) do
+        local dist = dcsCommon.dist(point, theZone:getPoint())
+        if (theZone.campaignBase or not basesOnly) and dist < bestDist then state, bestDist = itsState, dist end
+    end
+    return state
+end
+
+--- Is this point at the home base of this side?
+function campaign.isAtHome(side, x, z)
+    for theZone, itsSide in pairs(campaign.homes) do
+        if itsSide == side and dcsCommon.dist({ x = x, y = 0, z = z }, theZone:getPoint()) <= campaign.homeRadius then return true end
+    end
+    return false
+end
+
 --- Names of the "Loadzone ..." zones whose nearest base is open, sorted.
 function campaign.openLoadzones()
     local open = {}
     for _, theZone in pairs(cfxZones.zones) do
         if isLoadzone(theZone) then
-            local state, bestDist = nil, math.huge
-            for base, itsState in pairs(campaign.zones) do
-                local dist = dcsCommon.dist(theZone:getPoint(), base:getPoint())
-                if base.campaignBase and dist < bestDist then state, bestDist = itsState, dist end
-            end
+            local state = campaign.nearestState(theZone:getPoint(), true)
             if state and state ~= "closed" then open[#open + 1] = theZone.name end
         end
     end
@@ -235,7 +258,24 @@ function campaign.ownersReady()
         theZone.owner = newOwner
         campaign.setAirbaseSide(theZone)
     end)
+    timer.scheduleFunction(campaign.clearClosed, {}, timer.getTime() + 0.4) -- after unitPersistence has loaded
     timer.scheduleFunction(campaign.placeSupplies, {}, timer.getTime() + 0.5) -- Moose loads later
+end
+
+-- ---- units outside the active map ------------------------------------------------------
+
+--- The mission file loads its placed units on every map. Remove active ground groups
+--- that stand on a closed part. Late-activated groups are templates and stay.
+function campaign.clearClosed()
+    for side = 0, 2 do
+        for _, group in pairs(coalition.getGroups(side, Group.Category.GROUND) or {}) do
+            local unit = group:getUnit(1)
+            if unit and unit:isActive() and campaign.nearestState(unit:getPoint()) == "closed" then
+                env.info("campaign: removed <" .. group:getName() .. ">, it stands outside map " .. campaign.map)
+                group:destroy()
+            end
+        end
+    end
 end
 
 -- ---- FARP supply trucks ---------------------------------------------------------------
@@ -280,7 +320,7 @@ function campaign.mapWon(side)
         campaign.nextMap = target
         text = text .. "The next mission start opens map " .. target .. ".\n"
             .. "Money, warehouse stock and player scores carry over.\n"
-            .. "Units, CTLD crates and purchases not yet delivered do not."
+            .. "CTLD units at your home base stay. All other units, crates and undelivered purchases do not."
     else
         persistence.freshMaker = true -- stays set, so later saves in this mission carry it too
         text = "*** " .. SIDE_NAME[side] .. " WINS THE CAMPAIGN! ***\n\n"

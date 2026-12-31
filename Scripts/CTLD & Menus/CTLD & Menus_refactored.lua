@@ -183,8 +183,23 @@ local function configureCTLD(coalitionSide, cargoPrefix)
         end
         -- CTLD keeps its units in its own file, so clear it when the map starts over or changes.
         if persistence and (persistence.startedFresh or persistence.newBattle) then
-            local file = io.open(ctldInstance.filepath .. ctldInstance.filename, "wb")
-            if file then file:close() end
+            local path, keep = ctldInstance.filepath .. ctldInstance.filename, {}
+            local old = campaign and campaign.active and not persistence.startedFresh and io.open(path, "rb")
+            if old then -- after a map win, units at the side's own home base stay; crates do not
+                for line in old:lines() do
+                    local name, x, z = line:match("^([^,]*),([^,]*),[^,]*,([^,]*),")
+                    x, z = tonumber(x), tonumber(z)
+                    if #keep == 0 or (x and z and name ~= "STATIC" and campaign.isAtHome(coalitionSide, x, z)) then
+                        keep[#keep + 1] = line .. "\n" -- the first line is the header
+                    end
+                end
+                old:close()
+            end
+            local file = io.open(path, "wb")
+            if file then
+                file:write(table.concat(keep))
+                file:close()
+            end
         end
     end
 

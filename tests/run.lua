@@ -140,11 +140,12 @@ test("mobDefences works when Moose loads after it", function()
 end)
 
 -- ---- 4: CTLD saves ----------------------------------------------------------------
-local function load_ctld(fresh, seconds)
+local function load_ctld(fresh, seconds, camp)
     world_with()
     M.useFakeFiles()
     M.load("dcsCommon", "cfxZones", "bank")
     if fresh then persistence = type(fresh) == "table" and fresh or { startedFresh = true } end
+    campaign = camp
     -- The parts of Moose that the script touches. Save mirrors Moose: it asserts
     -- the open, and only schedules the next save after a successful one.
     local function anything() return setmetatable({}, { __index = function(t) return function() return t end end }) end
@@ -427,6 +428,7 @@ local function start_campaign(config, more)
         net.json2lua = function() return plain(M.save) end
     else M.reset() end
     campaign_world(config, more)
+    if M.placed then M.placed() end
     M.load(unpack(CAMPAIGN))
     M.run(2)
 end
@@ -604,6 +606,39 @@ end)
 test("a map change clears the saved CTLD units too", function()
     load_ctld({ newBattle = true }, 5)
     eq(M.files["SG\\Missions\\Test Mission_CTLD_Saves\\Test Mission_ctld_red.csv"], 1, "writes")
+end)
+test("a map change keeps CTLD units at their own home base and drops the rest", function()
+    start_campaign(); win(2); start_campaign()
+    eq(campaign.map, 4, "map"); eq(persistence.newBattle, true, "newBattle")
+    eq(campaign.isAtHome(2, 0, 3000), true, "Blue at BlueHome"); eq(campaign.isAtHome(1, 0, 3000), false, "Red at BlueHome")
+    eq(campaign.isAtHome(2, 0, 400000), false, "Blue at its forward base")
+    local camp, path = campaign, "SG\\Missions\\Test Mission_CTLD_Saves\\Test Mission_ctld_"
+    local head = "Group,x,y,z,CargoName,CargoTemplates,CargoType,CratesNeeded,CrateMass,Structure,StaticCategory,StaticType,StaticShape,SpawnTime\n"
+    local home, front, crate = "tank,50,0,3000,T-55,{a}\n", "tank,50,0,300000,T-55,{a}\n", "STATIC,50,0,3000,T-55,{a}\n"
+    M.content[path .. "blue.csv"] = head .. home .. front .. crate
+    M.content[path .. "red.csv"] = head .. home .. front
+    M.reset(); load_ctld({ newBattle = true }, 5, camp)
+    eq(M.content[path .. "blue.csv"], head .. home, "Blue file"); eq(M.content[path .. "red.csv"], head, "Red file")
+    M.content[path .. "blue.csv"] = head .. home
+    M.reset(); load_ctld({ startedFresh = true }, 5, camp)
+    eq(M.content[path .. "blue.csv"], "", "Blue file after a campaign win")
+end)
+test("placed ground units outside the active map are removed, the rest stay", function()
+    M.placed = function()
+        M.addGroup({ name = "far", side = 1, x = 0, z = 600500, count = 4 })
+        M.addGroup({ name = "far, not started", side = 1, x = 0, z = 600500, count = 4 }).units[1].late = true
+        M.addGroup({ name = "home", side = 2, x = 0, z = 500, count = 4 })
+        M.addGroup({ name = "forward", side = 2, x = 0, z = 100500, count = 4 })
+        M.addGroup({ name = "front", side = 2, x = 0, z = 300500, count = 4 })
+        M.addGroup({ name = "pilot", side = 1, category = 1, x = 0, z = 600500 })
+    end
+    start_campaign()
+    for name, want in pairs({ far = false, ["far, not started"] = true, home = true, forward = true, front = true, pilot = true }) do
+        eq(Group.getByName(name) ~= nil, want, name)
+    end
+    win(2); start_campaign()
+    eq(campaign.map, 4, "map"); eq(Group.getByName("far") ~= nil, true, "far, now on the active map")
+    eq(Group.getByName("front"), nil, "front, now closed")
 end)
 
 -- ---- warehouses ------------------------------------------------------------------------------

@@ -58,7 +58,8 @@ All other bases are **closed**. Players who spawn or land there are moved to spe
 | | Restart during a battle | After a map is won | After the campaign is won |
 | :--- | :--- | :--- | :--- |
 | Coalition money, warehouse stock, player scores | kept | kept | reset |
-| Zone owners, units, CTLD units and crates | kept | start clean | start clean |
+| CTLD units within 10 km of your own home base | kept | kept | reset |
+| Zone owners, all other units, CTLD crates | kept | start clean | start clean |
 
 CTLD purchases that were not delivered are lost at every restart.
 

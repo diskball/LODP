@@ -104,7 +104,7 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - Loaded save data is dropped after 60 seconds (`validFor` in `persistenceConfig`).
 - After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
 - `campaign` must load after `persistence` and before `cfxOwnedZones`: it removes closed zones before their owners are read. Without a `campaignConfig` zone it does nothing. Setup: `docs/campaign-setup.md`.
-- In a campaign, a map win keeps only the bank, player scores and warehouse stock (`campaign.carryOver`). Scripts with their own save files must also check `persistence.newBattle`. A campaign win starts everything fresh, warehouse stock included.
+- In a campaign, a map win keeps only the bank, player scores, warehouse stock (`campaign.carryOver`) and CTLD units at their own home base (`campaign.isAtHome`). Placed ground groups outside the active map are removed at every start. Scripts with their own save files must also check `persistence.newBattle`. A campaign win starts everything fresh, warehouse stock included.
 - Without a campaign, after a win the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
 
 ## Known DCS Quirks
