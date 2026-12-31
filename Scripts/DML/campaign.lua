@@ -17,7 +17,7 @@ open with the old rules.
 
 MISSION EDITOR SETUP
   Every zone with an 'owner' property also needs:
-    campaignMap   the map it belongs to, 1 to lastMap
+    campaignMap   the map it belongs to, 1 to lastMap; 0 closes it on every map
     owner         its owner at the start of the battle on that map
   Zones on the first and last map are open on every map and can't be captured.
 
@@ -132,8 +132,8 @@ function campaign.sortZones()
         if isLoadzone(theZone) then
             setProperty(theZone, "owner") -- load zones are never captured
         elseif theZone:hasProperty("owner") then
-            local map = theZone:getNumberFromZoneProperty("campaignMap", 0)
-            if map < 1 or map > campaign.lastMap then
+            local map = theZone:getNumberFromZoneProperty("campaignMap", -1)
+            if map ~= 0 and (map < 1 or map > campaign.lastMap) then -- 0 is closed on purpose
                 say("+++campaign: WARNING - zone <" .. theZone.name .. "> has no valid campaignMap and is closed.")
             end
             theZone.campaignBase = isBase(theZone)

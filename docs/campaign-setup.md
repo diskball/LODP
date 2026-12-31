@@ -16,7 +16,7 @@ Place it anywhere, with these properties:
 |---|---|
 | `startMap` | `3` |
 | `lastMap` | `5` |
-| `forward2Red` | `Senaki-Kolkhi` |
+| `forward2Red` | `Sukhumi-Babushara` |
 | `forward3Blue` | `Sochi-Adler` |
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
@@ -43,14 +43,14 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `Blue Factory 1` | 1 | blue |
 | `Maykop` | 2 | blue |
 | `Sochi-Adler` | 2 | blue (change) |
-| `FARP_EJ44` | 2 | blue (change) |
-| `FARP_EJ58` | 2 | blue (change) |
-| `FARP_EK61` | 2 | blue |
+| `FARP_EJ44` | 0 | neutral (change) |
+| `FARP_EJ58` | 0 | neutral (change) |
+| `FARP_EK61` | 0 | neutral (change) |
 | `Gudauta` | 2 | red |
 | `FARP_FH08` | 2 | red |
 | `FARP_FJ21` | 2 | red |
-| `FARP_FK72` | 2 | red (change) |
-| `FARP_FK24` | 2 | neutral (change) |
+| `FARP_FK72` | 0 | neutral (change) |
+| `FARP_FK24` | 0 | neutral (change) |
 | `Blue Factory 2` | 2 | neutral (change) |
 | `Sukhumi-Babushara` | 3 | blue (change) |
 | `Batumi` | 3 | blue (change) |
@@ -77,7 +77,17 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `Tbilisi-Lockini` | 5 | red |
 | `Red Factory 1` | 5 | red |
 
-A zone with an `owner` but no valid `campaignMap` is closed, and a message names it.
+`campaignMap` 0 closes a base on every map. The five FARPs with 0 are closed so that maps 2 and 4 are the same size: five bases, of which the attacker holds three. A zone with an `owner` but no valid `campaignMap` is closed too, and a message names it.
+
+Changes that make the two sides equal:
+
+| Zone | Change |
+|---|---|
+| `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
+| `Nalchik`, `Mozdok` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
+| `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
+
+The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a JTAC and gets nothing.
 
 ## 5. Placed units and stock
 

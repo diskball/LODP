@@ -376,7 +376,7 @@ local BASES = { -- name, map, owner, type, km east
     { "West4", 4, "blue", "FOB", 500 }, { "East4", 4, "red", "MOB", 600 }, { "FARP_4", 4, "red", "FARP", 550 },
     { "RedHome", 5, "red", "Main Base", 700 },
 }
-local function campaign_world(config)
+local function campaign_world(config, more)
     local zones = {
         M.zone("campaignConfig", 0, 0, config or { startMap = 3, forward2Red = "East3", forward3Blue = "West2", forward3Red = "West4", forward4Blue = "East3" }),
         M.zone("ownedZonesConfig", 0, 0, { numKeep = 0, numCap = 4, fastEval = "no", victoryCountdown = 300 }),
@@ -389,6 +389,7 @@ local function campaign_world(config)
         zones[#zones + 1] = M.zone(b[1], 0, b[5] * 1000, { campaignMap = b[2], owner = b[3], zoneType = b[4] })
         if b[1] ~= "RedHome" then zones[#zones + 1] = M.zone("Loadzone " .. b[1], 0, b[5] * 1000 + 500) end
     end
+    for _, z in ipairs(more or {}) do zones[#zones + 1] = z end
     M.setMission(zones)
     M.fields = {}
     for _, b in ipairs(BASES) do M.fields[b[1]] = M.addAirbase(b[1] .. " field", 0, b[5] * 1000, 0) end
@@ -417,7 +418,7 @@ local function plain(v, seen)
     seen[v] = nil
     return copy
 end
-local function start_campaign(config)
+local function start_campaign(config, more)
     if not M.saving then
         M.saving = true
         M.useFakeFiles()
@@ -425,7 +426,7 @@ local function start_campaign(config)
         net.lua2json = function(t) M.save = plain(t); return "{}" end
         net.json2lua = function() return plain(M.save) end
     else M.reset() end
-    campaign_world(config)
+    campaign_world(config, more)
     M.load(unpack(CAMPAIGN))
     M.run(2)
 end
@@ -454,6 +455,16 @@ test("a campaign opens only its start map, the homes and the forward bases", fun
     for _, name in ipairs({ "East2", "FARP_2", "East4", "FARP_4", "Factory 4" }) do eq(owner(name), nil, "owner of closed " .. name) end
     local n = 0; for _ in pairs(cfxOwnedZones.winZones) do n = n + 1 end
     eq(n, 3, "bases needed to win")
+end)
+test("campaignMap 0 closes a base without a warning, a missing campaignMap warns", function()
+    start_campaign(nil, { M.zone("Spare", 0, 320000, { campaignMap = 0, owner = "neutral", zoneType = "FARP" }),
+        M.zone("Forgotten", 0, 330000, { owner = "blue", zoneType = "FARP" }) })
+    eq(owner("Spare"), nil, "owner of the spare base"); eq(owner("Forgotten"), nil, "owner of the forgotten base")
+    local n = 0; for _ in pairs(cfxOwnedZones.winZones) do n = n + 1 end
+    eq(n, 3, "bases needed to win")
+    local text = table.concat(M.messages, "\n")
+    eq(text:find("zone <Spare>", 1, true), nil, "warning about the spare base")
+    eq(text:find("zone <Forgotten>", 1, true) ~= nil, true, "warning about the forgotten base")
 end)
 test("airbases get the side of their zone, and closed ones belong to nobody", function()
     start_campaign()

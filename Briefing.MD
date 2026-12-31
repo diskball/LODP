@@ -33,7 +33,7 @@ Open on every map. They cannot be captured, and takeoff is free.
 
 | Map | 🔵 BLUE | 🔴 RED | ⚪ Neutral | Needed to win |
 | :--- | :--- | :--- | :--- | :--- |
-| 2 | Maykop, Sochi, FARP EJ44, FARP EJ58, FARP EK61 | Gudauta, FARP FH08, FARP FJ21, FARP FK72 | FARP FK24, Blue Factory 2 | 10 |
+| 2 | Maykop, Sochi | Gudauta, FARP FH08, FARP FJ21 | Blue Factory 2 | 5 |
 | 3 (start) | Sukhumi, Batumi, FARP FH66, FARP FH86, FARP GH02, FARP KQ73 | Senaki, Mineralnye Vody, FARP GH30, FARP KM56, FARP KP98, FARP LP15 | FARP GJ21, FARP GJ35, FARP KQ61, Neutral Factory | 15 |
 | 4 | Nalchik, FARP LP52, FARP LP87 | Mozdok, Beslan | Red Factory 2 | 5 |
 
@@ -43,7 +43,7 @@ These lie just outside the battle and work like a home base while that map is fo
 
 | Map | 🔵 BLUE | 🔴 RED |
 | :--- | :--- | :--- |
-| 2 | — | Senaki |
+| 2 | — | Sukhumi |
 | 3 | Sochi | Nalchik |
 | 4 | Mineralnye Vody | — |
 
