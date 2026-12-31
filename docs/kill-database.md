@@ -41,13 +41,13 @@ DCS does not always name it, mostly in multiplayer. `weapon_source` says which s
 | `only_weapon` | Worked out: the one weapon the killer used in the last 3 minutes |
 | `none` | Unknown. The kill is kept, with weapon `unknown` and factor 1 |
 
-If two weapons fit, it does not guess. `credit` is `last_hit` when DCS sent no kill event and the last one to hit the target got the kill.
+If two weapons fit, it does not guess. `credit` is `last_hit` when no kill event named a killer and the last one to hit the target got the kill. It is `unknown_killer` when nobody could be found.
 
 ## In the database
 
 `kill_list` has one line per player kill, and `player_weapon_target` has the totals. The tables behind them are `kills`, `hits`, `shots`, `other_events` and `sessions`.
 
-- A cluster bomb can appear under its bomblets' name.
+- DCS names the bomblet when a cluster bomb hits (`BLU-108` for a CBU-105). The kill is stored under the one cluster bomb type the player dropped in the last 3 minutes that fits, and `weapon_raw` keeps the name DCS gave. If two types fit, the bomblet's name stays.
 - An `awards` value above 1 means the game gave points twice for one kill.
 - With `deferred` scoring on, `points` are the points queued until landing.
 

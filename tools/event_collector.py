@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS kills (
     weapon_source TEXT,         -- kill, hit, shot_at_target, only_weapon or none
     target_player TEXT, target_unit TEXT, target_type TEXT, target_side INTEGER, target_class TEXT,
     friendly INTEGER,
-    credit TEXT,                -- kill_event, or last_hit when DCS sent no kill event
+    credit TEXT,                -- kill_event, last_hit when no kill event named a killer, or unknown_killer
     seconds_since_hit REAL,
     points REAL,                -- given in the game. Empty if the game gave none
     base_points REAL,           -- before the weapon factor
@@ -127,7 +127,7 @@ def collect(store, folder, keep=False):
 
 
 def sentence(k):
-    who = k.get("killer_player") or f"AI {k.get('killer_type') or 'unknown'}"
+    who = k.get("killer_player") or (f"AI {k['killer_type']}" if k.get("killer_type") else "An unknown killer")
     target = k.get("target_type") or "unknown"
     if k.get("target_player"):
         target = f"{k['target_player']} in {target}"

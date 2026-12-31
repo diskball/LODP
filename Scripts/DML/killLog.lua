@@ -1,5 +1,5 @@
 killLog = {}
-killLog.version = "1.0.0"
+killLog.version = "1.1.0"
 killLog.requiredLibs = { "dcsCommon", "cfxZones" }
 --[[--
     Works out "player X used weapon Y to kill Z", writes it out for the event
@@ -163,6 +163,39 @@ local function gunName(w, shooterName)
     return { name = gun.weapon.name, raw = w.raw, class = "gun" }
 end
 
+-- Cluster bombs hit under the name of their bomblets: a CBU-105 is "BLU-108" on hits
+-- and kills (recorded in DCS). These are the starts of cluster bomb names on shots.
+local CLUSTER = { "CBU", "RBK", "KMGU", "BKF", "ROCKEYE", "MK20", "BL755", "BLG66", "AGM154A" }
+local function isCluster(name)
+    for _, start in ipairs(CLUSTER) do if simple(name):find(start, 1, true) == 1 then return true end end
+    return false
+end
+-- Bombs that can carry a bomblet, where we know. Others go by what was dropped.
+local CARRIERS = { BLU108 = { CBU97 = true, CBU105 = true } }
+
+--- The cluster bomb a bomblet came from: the only kind this shooter dropped lately
+--- that fits. If more than one fits, the bomblet keeps its own name.
+local function clusterBomb(w, shooterName)
+    if w.class ~= "bomb_unguided" and w.class ~= "bomb_guided" and w.class ~= "other" then return w end
+    local carriers, found, sameClass = CARRIERS[simple(w.name)], {}, true
+    for _, s in ipairs(killLog.shots[shooterName] or {}) do
+        if timer.getTime() - s.t <= SHOT_WINDOW then
+            local name = simple(s.weapon.name)
+            -- they fired this very weapon, or something DCS did not name
+            if name == simple(w.name) or s.weapon.class == "unknown" then return w end
+            if isCluster(s.weapon.name) and (not carriers or carriers[name]) then found[name] = s.weapon end
+        end
+    end
+    local first, bomb = next(found)
+    if not first then return w end
+    if next(found, first) == nil then return { name = bomb.name, raw = w.raw, class = bomb.class } end
+    for _, other in pairs(found) do sameClass = sameClass and other.class == bomb.class end
+    return { name = w.name, raw = w.raw, class = sameClass and bomb.class or w.class }
+end
+
+--- The weapon as the player knows it, from the shell or bomblet that DCS names.
+local function launched(w, shooterName) return clusterBomb(gunName(w, shooterName), shooterName) end
+
 --- What could this shooter have used on this target, going by their shots?
 --- Answers only when one weapon fits. Two or more, or an unnamed shot, is a guess.
 function killLog.fromShots(shooterName, targetName)
@@ -188,10 +221,14 @@ end
 function killLog.resolve(event, shooter, target)
     local s, t = shooter and shooter.name, target and target.name
     local w = event and killLog.weaponOf(event, shooter)
-    if w then return s and gunName(w, s) or w, "kill" end
+    local hits = t and killLog.hits[t]
+    local hit = s and hits and hits.by[s]
+    if w then
+        -- a target can burn for minutes: what the hit was worked out as still holds
+        if hit and hit.weapon and hit.given == simple(w.name) then return hit.weapon, "kill" end
+        return s and launched(w, s) or w, "kill"
+    end
     if s then
-        local hits = t and killLog.hits[t]
-        local hit = hits and hits.by[s]
         if hit and hit.weapon then return hit.weapon, hit.source end
         local shot, source = killLog.fromShots(s, t)
         if shot then return shot, source end
@@ -356,14 +393,15 @@ on[EV.HIT] = function(e)
     if not shooter or not target then return end
     local s, t = shooter.name, target.name
     local w, source = killLog.weaponOf(e, shooter), "hit"
-    if w and s then w = gunName(w, s) end
+    local given = w and simple(w.name)
+    if w and s then w = launched(w, s) end
     if not w and s then w, source = killLog.fromShots(s, t) end
     if s and t and not killLog.dead[t] then
         local hits = killLog.hits[t] or { by = {} }
         -- a later unnamed hit must not erase a weapon we already know
         local old = hits.by[s]
-        if not w and old then w, source = old.weapon, old.source end
-        hits.by[s] = { shooter = shooter, weapon = w, source = source, t = timer.getTime() }
+        if not w and old then w, source, given = old.weapon, old.source, old.given end
+        hits.by[s] = { shooter = shooter, weapon = w, source = source, given = given, t = timer.getTime() }
         hits.last = hits.by[s]
         killLog.hits[t] = hits
     end
@@ -423,13 +461,15 @@ on[EV.KILL] = function(e)
         killLog.write("duplicate_kill", data)
         return
     end
-    -- an explosion finished it off: the last one to hit it gets the kill, as in cfxPlayerScore
+    -- a killer DCS has already removed can come without a type or a player
+    if shooter and not shooter.type and not shooter.player then shooter = nil end
+    -- no killer: an explosion finished it off, or the killer is gone. The last one to hit it gets the kill, as in cfxPlayerScore
     if not shooter and target.name and killLog.hits[target.name] then
         timer.scheduleFunction(checkLost, target, timer.getTime() + SETTLE)
         return
     end
     local w, source = killLog.resolve(e, shooter, target)
-    killLog.recordKill(shooter, target, w, source, "kill_event")
+    killLog.recordKill(shooter, target, w, source, shooter and "kill_event" or "unknown_killer")
 end
 
 on[EV.UNIT_LOST] = function(e)

@@ -72,6 +72,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(ec.sentence(kill(1)), "Pilot used HYDRA_70_M151 to kill T-55: 10 points")
         self.assertEqual(ec.sentence(kill(1, weapon="unknown", weapon_source="none", target_player="Bo", points=None)),
                          "Pilot used an unknown weapon to kill Bo in T-55")
+        self.assertEqual(ec.sentence(kill(1, killer_player=None, killer_type=None, points=None)), "An unknown killer used HYDRA_70_M151 to kill T-55")
 
     @unittest.skipUnless(shutil.which("lua5.1"), "needs lua5.1")
     def test_a_kill_goes_from_the_mission_script_to_the_database(self):
