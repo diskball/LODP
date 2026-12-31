@@ -95,6 +95,7 @@ function U:getGroup() return self.group end
 function U:getCoalition() return self.group.side end
 function U:getPlayerName() return self.player end
 function U:getID() return self.id end
+function U:getNumber() return self.number end
 function U:getAmmo() return self.ammo end
 function G:getName() return self.name end
 function G:getID() return self.id end
@@ -112,7 +113,7 @@ function M.addGroup(o)
     local g = setmetatable({ name = o.name, id = M.ids, side = o.side, category = o.category or 2, units = {} }, G)
     for i = 1, o.count or 1 do
         M.ids = M.ids + 1
-        local u = setmetatable({ name = o.name .. "-" .. i, id = M.ids, x = o.x + i, z = o.z, alive = true, group = g,
+        local u = setmetatable({ name = o.name .. "-" .. i, id = M.ids, x = o.x + i, z = o.z, alive = true, group = g, number = i,
             typeName = o.type or "T-55", category = o.category or 2, player = o.player, ammo = o.ammo }, U)
         g.units[i] = u; units[u.name] = u
     end

@@ -21,10 +21,20 @@ Place it anywhere, with these properties:
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
 | `sundays3` | `2` |
+| `seasonSundays` | `8` |
+| `sundayPoints` | `500` |
 
-`sundays3` is the deadline for map 3. Holding every base for 5 minutes wins at any time. If nobody has done that by the end of Sunday 2, the side with more bases wins the map. In a tie, the side with the longer total time holding bases wins (counted while both sides have players), and then a coin toss. Maps 2 and 4 have no deadline unless you add `sundays2` or `sundays4`; `0` turns one off.
+**At the end of each Sunday, choose F10 > End this Sunday > Yes.** Only that counts a Sunday, so restarts don't. It takes effect after 60 seconds, and Cancel in the same menu stops it. A Sunday that decided nothing can still be taken back there until the mission stops. To limit the menu to some players, add a property `admins` with their DCS names, separated by commas. Without it every player has the menu. A message always says who used it. DCS shows the menu to the admin's whole group.
 
-**At the end of each Sunday, choose F10 > End this Sunday > Yes.** Only that counts a Sunday, so restarts don't. It takes effect after 60 seconds, and Cancel in the same menu stops it. A Sunday that didn't decide the map can still be taken back there until the mission stops. Every player sees the menu.
+- **`sundays3`: the deadline on map 3.** Holding every base for 5 minutes wins at any time. If nobody has done that by the end of the second Sunday on this map, the side with more bases wins it. In a tie, the side with the longer total time holding bases wins (counted while both sides have players), and then a coin toss. Maps 2 and 4 have no deadline unless you add `sundays2` or `sundays4`.
+- **`seasonSundays`: the campaign ends after this many Sundays.** With the front on map 4 Blue wins, on map 2 Red. On map 3 more bases win, with the same tie-break. The next start is a new campaign.
+- **`sundayPoints`:** every pilot gets these points once per Sunday, from the second one on.
+- **Each Sunday** the long-range missiles at Anapa and Tbilisi are set back to `homeLongRange` (section 5).
+- `0` turns each of these off.
+
+The mission timer runs for 110 minutes after the 10-minute countdown. It then saves and reminds players every 5 minutes to end the Sunday. It doesn't stop the mission, so the host does.
+
+Losses last between Sundays: air defences, garrisons and FARP trucks come back only with their surviving units. New ones come when the base is captured by the other side and when a new map opens.
 
 Optional: `homeRadius` is how close to its own home zones a CTLD unit must stand to survive a map change (default 10000 metres). `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
@@ -129,7 +139,7 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 
 - In each warehouse, turn off unlimited munitions and turn on dynamic cargo. Aircraft and fuel stay unlimited. The script corrects amounts in the mission that differ from the zone.
 - Stock is saved about once a minute and at every "Save Mission", in `<mission name>_LimitedStock.lua`. The file holds only what differs from the starting stock, zeros included.
-- Nothing refills the stock except cargo flights, weapons brought back and a new campaign.
+- Only cargo flights, weapons brought back and a new campaign refill the stock. The long-range missiles at the home bases also go back to `homeLongRange` each Sunday (section 2).
 - A missile added to `longRange` during a campaign is lowered once to the long-range amount at bases that hold more. Bases that hold less are not refilled.
 - A cargo crate that hasn't been delivered when the mission stops is gone after the restart. Its weapons go back to the base it was packed at. Those of a destroyed crate are lost.
 - Without a `stockConfig` zone, the stock script works as before.
@@ -154,6 +164,7 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 4. Do surrendering troops disappear, and does the base then change hands?
 5. Do both sides see the border and front line on the F10 map, and does the front line move after a capture?
 6. Does a cargo crate take its weapons from one base and add them to the next, and does it disappear after that?
-7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start?
+7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start? Do pilots then get 500 points once, and are the long-range missiles at the home bases back at 48?
+8. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

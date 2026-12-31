@@ -243,6 +243,19 @@ local function configureCTLD(coalitionSide, cargoPrefix)
 
     ctldInstance:__Start(5)
 
+    -- "Save Mission" and the end of a Sunday save CTLD units too, not only the half-hourly save.
+    if lfs and persistence and persistence.active then
+        local started = timer.getTime()
+        persistence.registerModule(coalitionSide == coalition.side.RED and "ctldRed" or "ctldBlue", { persistData = function()
+            if timer.getTime() < started + 60 then return end -- the old units are not loaded yet
+            local plan = ctldInstance.__Save
+            ctldInstance.__Save = function() end -- Moose would plan one more series of saves each time
+            local ok, err = pcall(ctldInstance.onafterSave, ctldInstance, "", "", "", ctldInstance.filepath, ctldInstance.filename)
+            ctldInstance.__Save = plan
+            if not ok then env.error("CTLD: cannot save: " .. tostring(err)) end
+        end })
+    end
+
 
     return ctldInstance
 end

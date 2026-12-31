@@ -59,7 +59,7 @@ test("the aircraft is charged once, at takeoff, at the briefing price", function
     M.run(30)
     eq(score(), 1000, "score after spawning at a MOB")
     takeoff(u)
-    eq(score(), 600, "score after takeoff")
+    eq(score(), 800, "score after takeoff")
     land_at(u, MOB)
     eq(score(), 1000, "score after a safe landing")
 end)
@@ -67,11 +67,11 @@ test("a spawnFeeConfig zone that turns the spawn fee on still charges only once"
     load_score_scripts({ M.zone("spawnFeeConfig", 0, 0, { enableSpawnCharge = "yes" }) })
     local u = spawn("F-16C_50", MOB)
     takeoff(u)
-    eq(score(), 600, "score after takeoff")
+    eq(score(), 800, "score after takeoff")
 end)
 test("prices from the briefing apply per aircraft class", function()
     load_score_scripts()
-    for kind, fee in pairs({ ["F-16C_50"] = 400, ["Su-25T"] = 175, ["UH-1H"] = 25 }) do
+    for kind, fee in pairs({ ["F-16C_50"] = 200, ["Su-25T"] = 175, ["UH-1H"] = 25 }) do
         set_score(1000)
         takeoff(spawn(kind, MOB))
         eq(1000 - score(), fee, "fee for " .. kind)
@@ -110,7 +110,7 @@ local function moose_spawn_stub()
     function SPAWN:NewWithAlias(template, alias)
         return { SpawnFromVec2 = function(_, v)
             local g = M.addGroup({ name = alias .. "#001", side = template:find("RED") and 1 or 2, x = v.x, z = v.y, count = 4 })
-            return { IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
+            return { GetDCSObject = function() return g end, IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
         end }
     end
     GROUP = { FindByName = function(_, name) return Group.getByName(name) end }
@@ -207,6 +207,18 @@ test("CTLD creates its save folder and keeps saving", function()
     end
     eq(#M.errors, 0, "errors")
 end)
+test("Save Mission saves CTLD units, without planning more saves and not before the old ones are loaded", function()
+    local modules, saves, plans = {}, 0, 0
+    load_ctld({ active = true, mainDir = "SG\\Missions\\", registerModule = function(name, m) modules[name] = m end }, 5)
+    eq(modules.ctldRed ~= nil and modules.ctldBlue ~= nil, true, "registered")
+    for _, c in ipairs(M.ctlds) do
+        c.__Save = function() plans = plans + 1 end
+        c.onafterSave = function(self, _, _, _, path, file) eq(path, self.filepath, "folder"); eq(file, self.filename, "file"); saves = saves + 1; self:__Save(1800) end
+    end
+    modules.ctldRed.persistData(); eq(saves, 0, "saves too early")
+    M.run(100); modules.ctldRed.persistData(); modules.ctldBlue.persistData(); eq(saves, 2, "saves"); eq(plans, 0, "planned saves")
+    M.ctlds[1]:__Save(); eq(plans, 1, "the regular saves go on")
+end)
 test("CTLD still loads and saves when the server hides the mission name", function()
     M.missionName = nil
     load_ctld()
@@ -250,10 +262,10 @@ test("a lost aircraft is not refunded, even if DCS does not name the pilot", fun
     load_score_scripts()
     local u = spawn("F-16C_50", MOB)
     takeoff(u); lose_unnamed(u)
-    eq(score(), 600, "score after the loss")
+    eq(score(), 800, "score after the loss")
     local u2 = spawn("F-16C_50", MAIN)
     takeoff(u2); land_at(u2, MAIN)
-    eq(score(), 600, "score after a free flight")
+    eq(score(), 800, "score after a free flight")
 end)
 test("the same holds for the next field takeoff", function()
     load_score_scripts()
@@ -268,7 +280,7 @@ end)
 test("armamentCost works when it loads before cfxPlayerScore", function()
     load_score_scripts(nil, true)
     takeoff(spawn("F-16C_50", MOB))
-    eq(score(), 600, "score after takeoff")
+    eq(score(), 800, "score after takeoff")
 end)
 
 -- ---- restarts and event order -------------------------------------------------------------
@@ -344,7 +356,7 @@ test("two takeoff events in a row charge once", function()
     load_score_scripts()
     local u = spawn("F-16C_50", MOB)
     M.event("S_EVENT_TAKEOFF", u); M.run(0.2); takeoff(u)
-    eq(score(), 600, "score")
+    eq(score(), 800, "score")
 end)
 test("baseGarrison loads without persistence", function()
     world_with()
@@ -426,7 +438,7 @@ local function campaign_world(config, more)
     SPAWN = { NewWithAlias = function(_, template, alias)
         return { SpawnFromVec2 = function(_, v)
             local g = M.addGroup({ name = alias, side = template:find("red") and 1 or 2, x = v.x, z = v.y, count = 4 })
-            return { IsAlive = function() return g:isExist() end }
+            return { GetDCSObject = function() return g end, IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
         end }
     end }
 end
@@ -557,14 +569,14 @@ local function end_sunday() campaign.endSunday(); M.run(61) end
 test("the side with more bases wins at the end of Sunday 2, and restarts don't count as Sundays", function()
     start_campaign(DEADLINE)
     local text = said_by(campaign.showStatus)
-    has(text, "map 3 of 5, Sunday 1 of 2", "Sunday"); has(text, "by the end of Sunday 2, the side with more bases wins the map.", "rule")
-    end_sunday(); eq(campaign.over, false, "won on Sunday 1"); eq(M.said("Sunday 1 of 2 is over. Blue holds 2 bases, Red 1."), true, "message")
-    has(said_by(campaign.showStatus), "Sunday 1 of 2 (over)", "Sunday"); end_sunday(); eq(campaign.sundays, 1, "ended twice in one mission")
-    for _ = 1, 3 do start_campaign(DEADLINE); eq(campaign.sundayName(), "Sunday 2 of 2", "after a restart"); persistence.doSaveMission() end
+    has(text, "map 3 of 5, Sunday 1", "Sunday"); has(text, "by the end of Sunday 2, the side with more bases wins the map.", "rule")
+    end_sunday(); eq(campaign.over, false, "won on Sunday 1"); eq(M.said("Sunday 1 is over."), true, "message")
+    has(said_by(campaign.showStatus), "Sunday 1 (over)", "Sunday"); end_sunday(); eq(campaign.sundays, 1, "ended twice in one mission")
+    for _ = 1, 3 do start_campaign(DEADLINE); eq(campaign.sundayName(), "Sunday 2", "after a restart"); persistence.doSaveMission() end
     end_sunday(); eq(campaign.over, true, "won"); eq(campaign.nextMap, 4, "next map")
     text = said_by(campaign.showStatus); has(text, "BLUEFORCE WINS MAP 3", "result"); has(text, "Blue holds 2 bases, Red 1.", "reason")
     start_campaign(DEADLINE); eq(campaign.map, 4, "map"); eq(campaign.sundays, 0, "Sundays on the new map"); eq(campaign.heldTime[2], 0, "time")
-    eq(said_by(campaign.showStatus):find("Sunday", 1, true), nil, "Sunday on a map without a deadline")
+    eq(said_by(campaign.showStatus):find("by the end of", 1, true), nil, "deadline on a map without a deadline")
 end)
 test("ending a Sunday can be cancelled, and taken back unless it decided the map", function()
     start_campaign(DEADLINE)
@@ -597,6 +609,74 @@ end)
 test("a win at the deadline stops the reminders of a running countdown", function()
     start_campaign(DEADLINE); campaign.sundays = 1; conquer(2); M.run(100); end_sunday()
     eq(campaign.over, true, "won"); M.run(300); eq(M.said("BLUEFORCE wins in 1:00"), false, "reminder")
+end)
+
+-- ---- the season ----------------------------------------------------------------------------
+local function season(more)
+    local config = { seasonSundays = 3, sundayPoints = 500 }
+    for k, v in pairs(DEADLINE) do config[k] = v end
+    config.sundays3 = nil
+    for k, v in pairs(more or {}) do config[k] = v end
+    return config
+end
+local function join(name, side, unnamedGroup)
+    local u = M.addGroup({ name = unnamedGroup or "slot " .. name, side = side or 2, x = 0, z = 900000, player = name, category = 0 }).units[1]
+    M.event("S_EVENT_BIRTH", u); return u
+end
+test("the season ends after its last Sunday, and more bases win it on the middle map", function()
+    for n = 1, 2 do start_campaign(season()); eq(campaign.sundayName(), "Sunday " .. n .. " of 3", "Sunday"); end_sunday(); eq(campaign.over, false, "won early") end
+    start_campaign(season()); has(said_by(campaign.showStatus), "The campaign ends after Sunday 3.", "status"); end_sunday()
+    has(campaign.result, "BLUEFORCE WINS THE CAMPAIGN", "result"); has(campaign.result, "Blue holds 2 bases, Red 1.", "reason")
+    campaign.cancelSunday(); eq(campaign.finished, true, "still won after Cancel")
+    start_campaign(season()); eq(persistence.startedFresh, true, "fresh start"); eq(campaign.sundayName(), "Sunday 1 of 3", "new campaign")
+end)
+test("the side that pushed the front further wins the season, whoever holds more bases now", function()
+    start_campaign(season()); win(1); eq(campaign.nextMap, 2, "front")
+    end_sunday(); eq(campaign.season, 1, "the Sunday of a map win counts too"); campaign.cancelSunday(); eq(campaign.season, 0, "taken back"); end_sunday()
+    start_campaign(season()); eq(campaign.map, 2, "map"); eq(campaign.sundayName(), "Sunday 2 of 3", "Sunday"); end_sunday()
+    start_campaign(season()); conquer(2, "East2"); M.run(5); end_sunday()
+    has(campaign.result, "REDFORCE WINS THE CAMPAIGN", "result"); has(campaign.result, "front on map 2", "reason")
+end)
+test("a map won on the last Sunday moves the front before the season is decided", function()
+    start_campaign(season({ seasonSundays = 1 })); win(2); eq(campaign.finished, false, "finished"); end_sunday()
+    has(campaign.result, "BLUEFORCE WINS THE CAMPAIGN", "result"); has(campaign.result, "front on map 4", "reason")
+end)
+test("each pilot gets points once per Sunday, from the second one on", function()
+    start_campaign(season()); set_score(100); join("Pilot"); eq(score(), 100, "first Sunday"); end_sunday()
+    start_campaign(season()); join("Pilot"); eq(score(), 600, "second Sunday"); join("Pilot", 2, "other slot"); eq(score(), 600, "another aircraft")
+    persistence.doSaveMission(); start_campaign(season()); join("Pilot"); eq(score(), 600, "after a restart"); end_sunday()
+    start_campaign(season()); join("Pilot"); eq(score(), 1100, "third Sunday")
+end)
+local function record_menus()
+    local menus = {}
+    missionCommands = setmetatable({
+        addSubMenuForGroup = function(id, text) menus[id] = {}; return { id, text } end,
+        addCommandForGroup = function(id, text, _, fn, arg) table.insert(menus[id], { text = text, run = function() fn(arg) end }) end,
+        removeItemForGroup = function(id) menus[id] = nil end,
+    }, { __index = function() return function() return {} end end })
+    return menus
+end
+test("only admins get the menu that ends a Sunday, and it says who used it", function()
+    local menus = record_menus()
+    start_campaign(season({ admins = "Boss, Second" }))
+    local pilot, boss = join("Pilot"), join("boss", 1)
+    eq(menus[pilot:getGroup():getID()], nil, "menu of a pilot")
+    local menu = menus[boss:getGroup():getID()]; eq(#menu, 2, "menu of an admin")
+    has(menu[1].text, "Sunday 1 of 3", "label"); menu[1].run(); eq(M.said("boss ended the Sunday"), true, "name")
+    menu[2].run(); eq(M.said("boss took it back"), true, "name"); M.run(100); eq(campaign.season, 0, "Sundays")
+    boss.player = "Guest"; M.event("S_EVENT_BIRTH", boss); eq(menus[boss:getGroup():getID()], nil, "menu after an admin left the slot")
+    menus = record_menus(); start_campaign(season()); eq(menus[join("Pilot"):getGroup():getID()] ~= nil, true, "menu when nobody is named")
+end)
+test("when the time is up the mission saves, reminds and goes on until the Sunday is ended", function()
+    start_campaign(season()); M.load("DCS_World_Mission_Timer_Script_V4")
+    M.run(600 + 110 * 60 - 60); eq(M.said("Time is up"), false, "early"); M.run(120)
+    eq(M.said("Time is up for Sunday 1 of 3"), true, "reminder"); eq(campaign.season, 0, "Sundays"); eq(trigger.misc.getUserFlag("missionend"), 0, "missionend")
+    end_sunday(); local n = #M.messages; M.run(900)
+    for i = n + 1, #M.messages do eq(M.messages[i]:find("Time is up", 1, true), nil, "reminder after the end") end
+end)
+test("without a campaign the timer still ends the mission", function()
+    M.setMission({}); M.load("dcsCommon", "DCS_World_Mission_Timer_Script_V4"); M.run(600 + 110 * 60 + 60)
+    eq(trigger.misc.getUserFlag("missionend"), 1, "missionend")
 end)
 test("the countdown reminds everyone at 3:00, 1:00 and 0:30", function()
     start_campaign(); conquer(2); M.run(2)
@@ -771,6 +851,55 @@ test("a garrison lost in battle does not come back at a restart, a living one co
     persistence.doSaveMission(); start_guarded()
     eq(garrisons(1), "", "Red garrisons"); eq(garrisons(2), "Works Blue", "Blue garrisons")
 end)
+local function left(prefix) -- numbers of the living units in the group whose name begins so
+    for side = 1, 2 do for _, g in ipairs(coalition.getGroups(side)) do
+        if g:getName():find(prefix, 1, true) == 1 then
+            local t = {}; for _, u in ipairs(g:getUnits()) do t[#t + 1] = u:getNumber() end; return table.concat(t, ",")
+        end
+    end end
+    return "none"
+end
+local function kill(prefix, ...)
+    for side = 1, 2 do for _, g in ipairs(coalition.getGroups(side)) do
+        if g:getName():find(prefix, 1, true) == 1 then for _, i in ipairs({ ... }) do g.units[i]:destroy() end end
+    end end
+end
+test("only the survivors of garrisons and supply trucks come back, restart after restart", function()
+    start_guarded(); kill("GARRISON_red_Works Red", 1, 3); kill("FARP_logistics_blue_FARP_3", 4)
+    for _ = 1, 2 do
+        persistence.doSaveMission(); start_guarded()
+        eq(left("GARRISON_red_Works Red"), "2,4", "garrison"); eq(left("FARP_logistics_blue_FARP_3"), "1,2,3", "trucks"); eq(left("GARRISON_blue_Works Blue"), "1,2,3,4", "untouched garrison")
+    end
+end)
+test("a failed attack brings no new garrison, a real capture does", function()
+    start_guarded()
+    local red, only = cfxOwnedZones.getOwnedZoneByName("Works Red"), cfxOwnedZones.getOwnedZoneByName("Works Capture Only")
+    kill("GARRISON_red_Works Red", 1, 2)
+    baseGarrison.onZoneCaptured(red, 3, 1); baseGarrison.onZoneCaptured(red, 1, 3); eq(left("GARRISON_red_Works Red"), "3,4", "after a failed attack")
+    baseGarrison.onZoneCaptured(only, 1, 3); eq(left("GARRISON_red_Works Capture Only"), "none", "held all along")
+    kill("GARRISON_red_Works Red", 3, 4); persistence.doSaveMission(); start_guarded()
+    red, only = cfxOwnedZones.getOwnedZoneByName("Works Red"), cfxOwnedZones.getOwnedZoneByName("Works Capture Only")
+    baseGarrison.onZoneCaptured(red, 1, 3); eq(left("GARRISON_red_Works Red"), "none", "lost, after a restart")
+    baseGarrison.onZoneCaptured(only, 2, 1); eq(left("GARRISON_blue_Works Capture Only"), "1,2,3,4", "taken by Blue")
+    baseGarrison.onZoneCaptured(only, 1, 2); eq(left("GARRISON_red_Works Capture Only"), "1,2,3,4", "taken back by Red")
+end)
+local function start_defended()
+    start_campaign(nil, { M.zone("MOB_DEFENCES_West3_1", 0, 300000), M.zone("MOB_DEFENCES_West2_1", 0, 100000) })
+    M.load("mobDefences"); M.run(5)
+end
+test("losses of the air defences stay until the base has a new owner or a new battle starts", function()
+    start_defended(); eq(left("BLUE_MOB_DEFENCES_West3"), "1,2,3,4", "at the start")
+    kill("BLUE_MOB_DEFENCES_West3", 2); persistence.doSaveMission(); start_defended(); eq(left("BLUE_MOB_DEFENCES_West3"), "1,3,4", "after a restart")
+    kill("BLUE_MOB_DEFENCES_West3", 1, 3, 4); kill("BLUE_MOB_DEFENCES_West2", 1, 2, 3, 4); persistence.doSaveMission(); start_defended()
+    eq(left("BLUE_MOB_DEFENCES_West3"), "none", "destroyed"); eq(left("BLUE_MOB_DEFENCES_West2"), "none", "destroyed at the forward base")
+    local base = cfxOwnedZones.getOwnedZoneByName("West3")
+    mobDefences.onZoneConquered(base, 2, 0); eq(left("BLUE_MOB_DEFENCES_West3"), "none", "back to the same side")
+    persistence.doSaveMission(); start_defended(); base = cfxOwnedZones.getOwnedZoneByName("West3"); eq(left("BLUE_MOB_DEFENCES_West3"), "none", "one more restart")
+    mobDefences.onZoneConquered(base, 1, 2); eq(left("RED_MOB_DEFENCES_West3"), "1,2,3,4", "taken by Red")
+    mobDefences.onZoneConquered(base, 2, 1); eq(left("BLUE_MOB_DEFENCES_West3"), "1,2,3,4", "taken back by Blue")
+    kill("BLUE_MOB_DEFENCES_West3", 1); win(1); M.run(40); start_defended(); eq(campaign.map, 2, "map")
+    eq(left("BLUE_MOB_DEFENCES_West2"), "1,2,3,4", "in a new battle")
+end)
 test("the next battle starts with fresh garrisons", function()
     start_guarded(); win(2)
     start_guarded()
@@ -785,7 +914,7 @@ test("each forward base gets air defences for its side, and they are not needed 
     start_campaign(nil, zones)
     SPAWN = { NewWithAlias = function(_, template, alias) return { SpawnFromVec2 = function(_, v)
         local g = M.addGroup({ name = alias, side = template:find("RED") and 1 or 2, x = v.x, z = v.y, count = 4 })
-        return { IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
+        return { GetDCSObject = function() return g end, IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
     end } end }
     M.load("mobDefences"); M.run(5)
     eq(M.countGroups("BLUE_MOB_DEFENCES_West2", 2), 1, "Blue forward base"); eq(M.countGroups("RED_MOB_DEFENCES_West4", 1), 1, "Red forward base")
@@ -1031,6 +1160,18 @@ test("AIM-54s saved before they were limited are lowered once, and nothing is re
     eq(stock.Sukhumi[MAV], 93, "Maverick"); eq(stock.Sukhumi[C120], 14, "delivered AIM-120C"); eq(stock.FARP_1[R77], 6, "delivered R-77")
     stock.FARP_1[C54], stock.Sukhumi[C54] = 4, 3; M.run(130)
     stock = load_stock(); eq(stock.FARP_1[C54], 4, "delivered later"); eq(stock.Sukhumi[C54], 3, "used later")
+end)
+test("each Sunday refills the long-range missiles at the home bases only, and a restart does not", function()
+    M.files, M.content = {}, {}
+    local function sunday(n) return function() campaign, persistence = { active = true, week = n, airbases = {} }, { mainDir = "SG\\Missions\\" } end end
+    local stock = load_stock(sunday(1)); local home = stock["Anapa-Vityazevo"]
+    home[C120], home[R77], home[C54], home[MAV], stock.Sukhumi[C120] = 3, 0, 60, 150, 0; M.run(130)
+    stock = load_stock(sunday(1)); home = stock["Anapa-Vityazevo"]; eq(home[C120], 3, "same Sunday"); M.run(130)
+    for _ = 1, 2 do
+        stock = load_stock(sunday(2)); home = stock["Anapa-Vityazevo"]
+        eq(home[C120], 48, "AIM-120C"); eq(home[R77], 48, "R-77"); eq(home[C54], 48, "set to 48, not added"); eq(home[MAV], 150, "Maverick"); eq(stock.Sukhumi[C120] or 0, 0, "Sukhumi")
+    end
+    home[C120] = 5; M.run(130); eq(load_stock(sunday(2))["Anapa-Vityazevo"][C120], 5, "used after the refill, same Sunday")
 end)
 test("the save from unlimited stock is left alone, and the database gets the zeros", function()
     M.files, M.content = {}, {}
