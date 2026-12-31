@@ -437,7 +437,7 @@ local function campaign_world(config, more)
     AIRBASE = { FindByName = function() end }
     SPAWN = { NewWithAlias = function(_, template, alias)
         return { SpawnFromVec2 = function(_, v)
-            local g = M.addGroup({ name = alias, side = template:find("red") and 1 or 2, x = v.x, z = v.y, count = 4 })
+            local g = M.addGroup({ name = alias, side = template:lower():find("red") and 1 or 2, x = v.x, z = v.y, count = 4 })
             return { GetDCSObject = function() return g end, IsAlive = function() return g:isExist() end, Destroy = function() g:destroy() end }
         end }
     end }
