@@ -523,6 +523,35 @@ test("a map win needs every airbase and FARP, not only the MOBs", function()
     M.run(299); eq(campaign.over, false, "won before 5 minutes")
     M.run(10); eq(campaign.over, true, "won after 5 minutes")
 end)
+local function has(text, part, what) eq(text:find(part, 1, true) ~= nil, true, what .. " <" .. part .. "> in\n" .. text) end
+local function said_by(fn, ...) local n = #M.messages; fn(...); return table.concat(M.messages, "\n", n + 1) end
+test("Campaign Status counts neutral and contested bases, the countdown and the result", function()
+    start_campaign(); M.run(2)
+    local lists = cfxOwnedZones.zonesByOwner(true)
+    local text = said_by(campaign.showStatus)
+    has(text, "Blue " .. #lists[2] .. ", Red " .. #lists[1] .. ", neutral " .. #lists[0] .. ", contested " .. #lists[3], "counts")
+    has(text, "for 5 minutes to win map 3. Blue then moves on to map 4, Red to map 2.", "rule")
+    campaign.map = 2; has(said_by(campaign.showStatus), "to win map 2. Blue then moves on to map 3, Red wins the campaign.", "map 2")
+    campaign.map = 4; has(said_by(campaign.showStatus), "to win map 4. Blue then wins the campaign, Red moves on to map 3.", "map 4")
+    campaign.map = 3
+    conquer(2); M.run(60)
+    has(said_by(campaign.showStatus), "BLUEFORCE holds all", "countdown")
+    has(said_by(campaign.showStatus), "wins map 3 in 4:0", "time left")
+    M.run(300); text = said_by(campaign.showStatus)
+    has(text, "BLUEFORCE WINS MAP 3", "result"); has(text, "opens map 4", "next map")
+    eq(text:find("Hold all", 1, true), nil, "old goal")
+end)
+test("Zone Status Report lists both sides and agrees with Campaign Status", function()
+    start_campaign(); M.run(2)
+    local lists = cfxOwnedZones.zonesByOwner(true)
+    has(said_by(cfxOwnedZones.displayZoneStatus), "RED " .. #lists[1] .. " | BLUE " .. #lists[2] .. " | CONTESTED 0 | NEUTRAL "
+        .. #lists[0] .. " (of " .. #lists[0] + #lists[1] + #lists[2] .. ")", "zone control")
+    for side = 1, 2 do
+        local top = said_by(cfxOwnedZones.showZoneStatusForCoalition, side):match("for the win:(.-)Other zones")
+        has(top, "OURS (" .. #lists[side] .. ")", "own bases"); has(top, "ENEMY (" .. #lists[3 - side] .. ")", "enemy bases")
+        for owner = 0, 3 do for _, name in ipairs(lists[owner]) do has(top, name, "bases") end end
+    end
+end)
 test("the countdown reminds everyone at 3:00, 1:00 and 0:30", function()
     start_campaign(); conquer(2); M.run(2)
     local at = {}

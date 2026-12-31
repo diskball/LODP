@@ -129,28 +129,11 @@ function cfxOwnedZones.side2name(theSide)
 end
 
 function cfxOwnedZones.displayZoneStatus()
-	local redCount = 0
-	local blueCount = 0
-	local neutralCount = 0
-	local contestedCount = 0
-	
-	for idx, theZone in pairs(cfxOwnedZones.zones) do
-		if theZone.owner == 1 then redCount = redCount + 1
-		elseif theZone.owner == 2 then blueCount = blueCount + 1
-		elseif theZone.owner == 3 then contestedCount = contestedCount + 1
-		else neutralCount = neutralCount + 1
-		end
-	end
-	
-	local total = redCount + blueCount + neutralCount + contestedCount
-	local statusMsg = "ZONE CONTROL: "
-		.. "RED " .. redCount
-		.. " | BLUE " .. blueCount
-		.. " | CONTESTED " .. contestedCount
-		.. " | NEUTRAL " .. neutralCount
-		.. " (of " .. total .. ")"
-	
-	trigger.action.outText(statusMsg, 20)
+	-- in a campaign only what counts for the win, like Campaign Status
+	local lists = cfxOwnedZones.zonesByOwner(campaign and campaign.active and true or nil)
+	trigger.action.outText("ZONE CONTROL: RED " .. #lists[1] .. " | BLUE " .. #lists[2]
+		.. " | CONTESTED " .. #lists[3] .. " | NEUTRAL " .. #lists[0]
+		.. " (of " .. (#lists[0] + #lists[1] + #lists[2] + #lists[3]) .. ")", 20)
 end
 
 -- After a win, the next mission start ignores the save: zones, money, units and
@@ -178,6 +161,7 @@ end
 function cfxOwnedZones.startCountdown(side)
 	local timerName = side == 2 and "blueVictoryTimer" or "redVictoryTimer"
 	local check = side == 2 and cfxOwnedZones.checkBlueVictory or cfxOwnedZones.checkRedVictory
+	cfxOwnedZones.victoryAt = timer.getTime() + cfxOwnedZones.victoryCountdown
 	cfxOwnedZones[timerName] = timer.scheduleFunction(check, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
 	for _, left in ipairs({ 180, 60, 30 }) do
 		if left < cfxOwnedZones.victoryCountdown then cfxOwnedZones.remindVictory(side, timerName, left) end
@@ -230,40 +214,46 @@ function cfxOwnedZones.checkRedVictory()
 	cfxOwnedZones.redVictoryTimer = nil
 end
 
-function cfxOwnedZones.showZoneStatusForCoalition(coa)
-	local myZones = {}
-	local neutralZones = {}
-	local contestedZones = {}
-	local enemyZones = {}
-	
-	for idx, theZone in pairs(cfxOwnedZones.zones) do
-		if theZone.owner == coa then
-			table.insert(myZones, theZone.name)
-		elseif theZone.owner == 0 then
-			table.insert(neutralZones, theZone.name)
-		elseif theZone.owner == 3 then
-			table.insert(contestedZones, theZone.name)
-		else
-			table.insert(enemyZones, theZone.name)
+-- Names of the zones per owner, each list sorted. counting: only zones that count for a map
+-- win (true) or only the others (false); nil takes them all.
+function cfxOwnedZones.zonesByOwner(counting)
+	local lists = { [0] = {}, [1] = {}, [2] = {}, [3] = {} }
+	for _, theZone in pairs(cfxOwnedZones.zones) do
+		local counts = campaign and campaign.active and campaign.countsForWin(theZone) or false
+		if counting == nil or counting == counts then
+			table.insert(lists[theZone.owner] or lists[0], theZone.name)
 		end
 	end
-	
+	for _, list in pairs(lists) do table.sort(list) end
+	return lists
+end
+
+-- The side whose victory countdown is running and the seconds left, or nil
+function cfxOwnedZones.countdownLeft()
+	local side = cfxOwnedZones.blueVictoryTimer and 2 or cfxOwnedZones.redVictoryTimer and 1
+	if side then return side, math.max(0, math.ceil(cfxOwnedZones.victoryAt - timer.getTime())) end
+end
+
+function cfxOwnedZones.showZoneStatusForCoalition(coa)
+	local function describe(lists)
+		local msg = ""
+		for _, entry in ipairs({ { "OURS", coa }, { "ENEMY", 3 - coa }, { "CONTESTED", 3 }, { "NEUTRAL", 0 } }) do
+			local names = lists[entry[2]]
+			if #names > 0 or entry[2] == 1 or entry[2] == 2 then
+				msg = msg .. "\n" .. entry[1] .. " (" .. #names .. "): " .. table.concat(names, ", ")
+			end
+		end
+		return msg
+	end
+
 	local msg = "ZONE STATUS REPORT\n====================\n"
-	if #myZones > 0 then
-		msg = msg .. "\nOUR ZONES (" .. #myZones .. "):\n- " .. table.concat(myZones, "\n- ") .. "\n"
+	if campaign and campaign.active then
+		msg = msg .. "\nBases and FARPs to hold for the win:" .. describe(cfxOwnedZones.zonesByOwner(true))
+			.. "\n\nOther zones, which don't count for the win:" .. describe(cfxOwnedZones.zonesByOwner(false))
 	else
-		msg = msg .. "\nOUR ZONES (0)\n"
+		msg = msg .. describe(cfxOwnedZones.zonesByOwner())
 	end
-	
-	if #contestedZones > 0 then
-		msg = msg .. "\nCONTESTED ZONES (" .. #contestedZones .. "):\n- " .. table.concat(contestedZones, "\n- ") .. "\n"
-	end
-	
-	if #neutralZones > 0 then
-		msg = msg .. "\nNEUTRAL ZONES (" .. #neutralZones .. "):\n- " .. table.concat(neutralZones, "\n- ") .. "\n"
-	end
-	
-	trigger.action.outTextForCoalition(coa, msg, 20)
+	trigger.action.outTextForCoalition(coa, msg, 30)
 end
 
 function cfxOwnedZones.conqTemplate(aZone, newOwner, lastOwner) 

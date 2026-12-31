@@ -456,6 +456,7 @@ function campaign.mapWon(side)
     end
     if persistence.active then persistence.doSaveMission()
     else text = text .. "\n\nWARNING: saving is off, so this result will be lost." end
+    campaign.result = text -- what Campaign Status shows from now on
     say(text, 60)
     trigger.action.outSound(cfxOwnedZones.victorySound)
 end
@@ -468,17 +469,32 @@ function campaign.saveData()
     return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies }
 end
 
+-- What winning the active map brings a side
+function campaign.prize(side)
+    local target = campaign.map + (side == 2 and 1 or -1)
+    return campaign.isBattleMap(target) and "moves on to map " .. target or "wins the campaign"
+end
+
 function campaign.showStatus()
-    local held, total = { 0, 0 }, 0
-    for theZone in pairs(campaign.zones) do
-        if campaign.countsForWin(theZone) then
-            total = total + 1
-            if held[theZone.owner] then held[theZone.owner] = held[theZone.owner] + 1 end
-        end
+    if campaign.over then return trigger.action.outText(campaign.result, 20) end
+    local lists = cfxOwnedZones.zonesByOwner(true)
+    local total = #lists[0] + #lists[1] + #lists[2] + #lists[3]
+    local text = "CAMPAIGN: map " .. campaign.map .. " of " .. campaign.lastMap
+        .. "\nBases and FARPs held: Blue " .. #lists[2] .. ", Red " .. #lists[1]
+        .. ", neutral " .. #lists[0] .. ", contested " .. #lists[3] .. ", of " .. total
+    if #lists[0] > 0 then text = text .. "\nNeutral: " .. table.concat(lists[0], ", ") end
+    if #lists[3] > 0 then text = text .. "\nContested: " .. table.concat(lists[3], ", ") end
+    local side, left = cfxOwnedZones.countdownLeft()
+    if side then
+        text = text .. string.format("\n%s holds all %d and wins map %d in %d:%02d.", SIDE_NAME[side], total, campaign.map, math.floor(left / 60), left % 60)
+    else
+        -- "Blue then moves on to map 4, Red to map 2"
+        local blue, red = campaign.prize(2), campaign.prize(1)
+        if blue:find("^moves") then red = red:gsub("^moves on ", "") end
+        text = text .. "\nHold all " .. total .. " for " .. string.format("%g", cfxOwnedZones.victoryCountdown / 60)
+            .. " minutes to win map " .. campaign.map .. ". Blue then " .. blue .. ", Red " .. red .. "."
     end
-    trigger.action.outText("CAMPAIGN: map " .. campaign.map .. " of " .. campaign.lastMap
-        .. "\nBases and FARPs held: Blue " .. held[2] .. ", Red " .. held[1] .. ", of " .. total
-        .. "\nHold all " .. total .. " to win the map.", 20)
+    trigger.action.outText(text, 20)
 end
 
 -- ---- start ----------------------------------------------------------------------------------
