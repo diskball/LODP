@@ -50,7 +50,11 @@ You can configure a custom directory for the save file here if needs be.
 --]]
 
 SWS={} --don't touch
-SWS.filepath = lfs.writedir().."Missions\\SimpleWarehouse.lua" --the file location is the root of your DCS instance Saved Games\DCS\ folder
+-- LODP: one file per mission, and a fixed name if the server hides the mission name
+local missionName = dcsCommon and dcsCommon.getMissionName() or ""
+if missionName == "" then missionName = "LODP" end
+SWS.filepath = lfs.writedir().."Missions\\"..missionName.."_SimpleWarehouse.lua" --the file location is the root of your DCS instance Saved Games\DCS\ folder
+SWS.backupPath = SWS.filepath:gsub("%.lua$", ".bak.lua")
 SWS.updateDelaySeconds = 60 --edit this, in testing there was no discernible impact.
 
 --COMMON FUNCTIONS
@@ -123,47 +127,59 @@ SWS.airbaseContents = {}
 function saveWarehouseContents() 
   
  for i=1, #(Airbases) do
-    local w=Airbases[i]:getWarehouse()
-    local Inv = w:getInventory()
-    SWS.airbaseContents[Airbases[i]:getName()]=Inv
+    -- LODP: a sunk ship must not stop the saves
+    pcall(function()
+      SWS.airbaseContents[Airbases[i]:getName()]=Airbases[i]:getWarehouse():getInventory()
+    end)
  end
 
 return timer.getTime() + SWS.updateDelaySeconds
 end
 
 function serializeWarehouseContents()
-   SWS.newMissionStr = SWS.IntegratedserializeWithCycles("SWS.SimpleWarehouse",SWS.airbaseContents)
+   SWS.newMissionStr = SWS.IntegratedserializeWithCycles("SWS.SimpleWarehouse",SWS.airbaseContents) .. "SWS.complete = true\n"
    return timer.getTime() + SWS.updateDelaySeconds
 end
 
 function writeWarehouseContents()
-  SWS.writemission(SWS.newMissionStr, SWS.filepath)
+  -- LODP: two files, so that a crash while writing leaves one of them whole
+  pcall(SWS.writemission, SWS.newMissionStr, SWS.backupPath)
+  pcall(SWS.writemission, SWS.newMissionStr, SWS.filepath)
   return timer.getTime() + SWS.updateDelaySeconds
 end
 
 function loadWarehouseContents()
- dofile(SWS.filepath)
+ -- LODP: a file cut short can still run, so look for its last line as well.
+ -- Files from before this change have no such line and count only if nothing better exists.
+ local function read(path)
+   SWS.SimpleWarehouse, SWS.complete = nil, nil
+   return pcall(dofile, path) and type(SWS.SimpleWarehouse) == "table"
+ end
+ local found = (read(SWS.filepath) and SWS.complete) or (read(SWS.backupPath) and SWS.complete)
+   or read(SWS.filepath)
+ if not found then
+   env.error("Simple Warehouse Saving: cannot read the save file or its copy")
+   return
+ end
  
- local Airbases = world.getAirbases()
- 
- for _, airbase in ipairs(Airbases) do
-
-    local w=airbase:getWarehouse()
-   
-    local liquids = SWS.SimpleWarehouse[airbase:getName()]["liquids"]
-    for liquidType, amountLiquid in pairs (liquids) do
-      w:setLiquidAmount(liquidType, amountLiquid)
+ for _, airbase in ipairs(world.getAirbases()) do
+    local name = airbase:getName()
+    local saved = SWS.SimpleWarehouse[name]
+    if saved then -- LODP: airbases added since the last save keep their mission stock
+      local ok, err = pcall(function()
+        local w=airbase:getWarehouse()
+        for liquidType, amountLiquid in pairs (saved["liquids"] or {}) do
+          w:setLiquidAmount(liquidType, amountLiquid)
+        end
+        for weaponName, amount in pairs(saved["weapon"] or {}) do
+          w:setItem(weaponName, amount)
+        end
+        for aircraftName, aircraftCount in pairs(saved["aircraft"] or {}) do
+          w:setItem(aircraftName, aircraftCount)
+        end
+      end)
+      if not ok then env.error("Simple Warehouse Saving: " .. name .. ": " .. tostring(err)) end
     end
-    
-    local weapons = SWS.SimpleWarehouse[airbase:getName()]["weapon"]
-    for weaponName, amount in pairs(weapons) do
-      w:setItem(weaponName, amount)
-    end
-        
-    local aircraft = SWS.SimpleWarehouse[airbase:getName()]["aircraft"]
-    for aircraftName, aircraftCount in pairs(aircraft) do
-      w:setItem(aircraftName, aircraftCount)
-    end 
  end
 end
 

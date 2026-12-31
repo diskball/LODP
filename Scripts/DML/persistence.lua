@@ -315,6 +315,8 @@ function persistence.missionStartDataLoad()
 	end -- there was no data to load
 	
 	if theData["freshMaker"] then 
+		persistence.startedFresh = true -- for modules that keep their own files
+		env.info("persistence: the last mission asked for a fresh start, ignoring its save")
 		if persistence.verbose then 
 			trigger.action.outText("+++persistence: detected fresh start.", 30)
 		end
@@ -617,7 +619,7 @@ function persistence.readConfigZone()
 	
 	persistence.saveNotification = theZone:getBoolFromZoneProperty("saveNotification", true)
 	
-	persistence.validFor = theZone:getNumberFromZoneProperty("validFor", 5) -- GC after ... seconds 
+	persistence.validFor = theZone:getNumberFromZoneProperty("validFor", 60) -- GC after ... seconds. Scripts that load later than this get no saved data 
 	
 	if persistence.verbose then 
 		trigger.action.outText("+++persistence: read config", 30)
@@ -789,4 +791,14 @@ if not persistence.start() then
 		trigger.action.outText("+++ persistence not available", 30)
 	end
 	-- we do NOT remove the methods so we don't crash 
+else
+	-- bank and cfxOwnedZones only sign up if persistence is already there.
+	-- If they loaded first, sign them up now and give them their data.
+	for name, module in pairs({bank = bank, cfxOwnedZones = cfxOwnedZones}) do 
+		if not persistence.callbacks[name] then 
+			persistence.registerModule(name, {persistData = module.saveData})
+			module.loadData()
+			env.info("persistence: " .. name .. " loaded before persistence, signed it up late")
+		end
+	end
 end

@@ -21,15 +21,19 @@ Canonical script sources live in `Scripts/`. The miz archive under `Miz files/` 
 
 > The `mission` file inside the archive is the raw DCS Mission Editor data structure and should be edited via the DCS Mission Editor GUI, not by hand.
 
+## Tests
+
+`lua5.1 tests/run.lua` runs the fee, MOB defence and CTLD save scripts against a small stand-in for DCS. It catches logic errors only. Test in DCS as well.
+
 ## Architecture
 
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
-→ persistence → unitPersistence → commander → CTLD & Menus (refactored)
-→ cfxBaseEnforcer → bankPenalties → loadzoneMarks → spawn-GC
-→ mist → EWRS → AutoRestart
+dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+→ unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
+→ mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
+→ CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
 ```
 
 | Module | Role |
@@ -46,11 +50,12 @@ dcsCommon → cfxZones → cfxMX → bank → cfxOwnedZones → income
 | `CTLD & Menus_refactored.lua` | Moose CTLD helicopter cargo system (troops, vehicles) |
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
 | `bankPenalties.lua` | Deducts coalition funds on aircraft loss, tiered by type |
+| `armamentCost.lua` | Charges player score per weapon on takeoff; kicks if unaffordable after 90 s |
+| `mobDefences.lua` | Spawns coalition defence groups at MOB zones on start and on capture |
 | `loadzoneMarks.lua` | Places F10 map marks for all `Loadzone *` CTLD zones |
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |
 | `mist_4_5_128.lua` | MIST framework (required by EWRS) |
 | `EWRS_v11.8.6.lua` | Early Warning Radar System — requires MIST |
-| `AutoRestart.lua` | Schedules server restart via `MISSION_RESTART` flag at 5 hours |
 | `Moose_ (2).lua` | Third-party Moose framework (March 2026 build) |
 
 ## Key Conventions
@@ -91,6 +96,13 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - Both RED and BLUE units present → **contested** (yellow)
 - Only one side present → that coalition owns it
 - Neither present → **neutral**
+
+## Timing at mission start
+
+- `persistence` must load before every script that saves, except `bank` and `cfxOwnedZones`, which it signs up itself.
+- Loaded save data is dropped after 60 seconds (`validFor` in `persistenceConfig`).
+- After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
+- After a win, the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
 
 ## Known DCS Quirks
 

@@ -100,7 +100,6 @@ local CHOPPER_CONFIG = {
 }
 
 local TRUCK_CONFIG = {
-    { type = "GAZ-66", troops = true, crates = true, maxCrates = 2, maxTroops = 6, length = 9, mass = 4200 },
 }
 
 local LOAD_ZONES = {
@@ -178,8 +177,27 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     ctldInstance.enableLoadSave = (lfs ~= nil)
     if lfs then
         ctldInstance.saveinterval = 1800
-        ctldInstance.filename = (coalitionSide == coalition.side.RED) and "missionsave_red_noviews.csv" or "missionsave_blue_noviews.csv"
-        ctldInstance.filepath = lfs.writedir() .. "Missions\\LODP_DML_1_0_CTLD_Saves\\"
+        local missionName = dcsCommon.getMissionName()
+        if not missionName or missionName == "" then
+            missionName = "LODP"  -- the server blocked the mission name lookup
+            env.warning("CTLD: mission name not available, saving under 'LODP'")
+        end
+        ctldInstance.filename = (coalitionSide == coalition.side.RED) and (missionName .. "_ctld_red.csv") or (missionName .. "_ctld_blue.csv")
+        ctldInstance.filepath = lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves\\"
+        -- Moose does not create the folder, and stops saving after one failed save.
+        for _, dir in ipairs({ lfs.writedir() .. "Missions", lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves" }) do
+            if not lfs.attributes(dir) then
+                local made, mkErr = lfs.mkdir(dir)
+                if not made then
+                    env.error("CTLD: cannot create save folder " .. dir .. ": " .. tostring(mkErr))
+                end
+            end
+        end
+        -- CTLD keeps its units in its own file, so clear it when the map starts over.
+        if persistence and persistence.startedFresh then
+            local file = io.open(ctldInstance.filepath .. ctldInstance.filename, "wb")
+            if file then file:close() end
+        end
     end
 
     -- ==================
@@ -273,12 +291,26 @@ local function buyUnit(coalitionSide, sideName, ctldInstance, unitConfig)
     end
 end
 
+local function showMyScore(coalitionSide)
+    if not cfxPlayerScore then return end
+    local players = coalition.getPlayers(coalitionSide)
+    for _, unit in pairs(players) do
+        local pName = unit:getPlayerName()
+        if pName then
+            local text = cfxPlayerScore.scoreTextForPlayerNamed(pName)
+            trigger.action.outTextForUnit(unit:getID(), text, 20)
+        end
+    end
+end
+
 local function buildMenus(coalitionSide, sideName, ctldInstance)
     local mainMenu = MENU_COALITION:New(coalitionSide, "Support and Upgrades")
 
     local bankMenu = MENU_COALITION:New(coalitionSide, "Check Budget", mainMenu)
     MENU_COALITION_COMMAND:New(coalitionSide, "Show Available Budget", bankMenu, displayBankBalance, coalitionSide,
         sideName)
+
+    MENU_COALITION_COMMAND:New(coalitionSide, "Show My Score", mainMenu, showMyScore, coalitionSide)
 
     local suppliesMenu = MENU_COALITION:New(coalitionSide, "Buy CTLD Crates", mainMenu)
 
