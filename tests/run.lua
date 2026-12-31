@@ -591,6 +591,43 @@ test("closed factories pay nothing", function()
     start_campaign()
     eq(income.sources["Factory 4"], nil, "Factory 4"); eq(income.sources["Red Factory 1"].owner, 1, "Red Factory 1")
 end)
+local function garrisons(side) -- names of the living garrisons of a side
+    local names = {}
+    for _, g in ipairs(coalition.getGroups(side)) do
+        if g:getName():find("^GARRISON_") then names[#names + 1] = g:getName():match("^GARRISON_%a+_(.-)_%d+$") end
+    end
+    table.sort(names); return table.concat(names, " ")
+end
+local GUARDED = {
+    { "Works Blue", { campaignMap = 3, owner = "blue" } }, { "Works Red", { campaignMap = 3, owner = "red" } },
+    { "Works Neutral", { campaignMap = 3, owner = "neutral" } }, { "Works Closed", { campaignMap = 4, owner = "red" } },
+}
+local function start_guarded()
+    local zones = { M.zone("baseGarrisonConfig", 0, 0, { redTemplate = "GARRISON_red", blueTemplate = "GARRISON_blue" }) }
+    for i, w in ipairs(GUARDED) do
+        w[2].garrison, w[2].garrisonAtStart = "true", "true"
+        zones[#zones + 1] = M.zone(w[1], 40000, 300000 + i * 10000, w[2])
+    end
+    zones[#zones + 1] = M.zone("Works Capture Only", 40000, 360000, { campaignMap = 3, owner = "red", garrison = "true" })
+    start_campaign(nil, zones)
+    M.load("baseGarrison"); M.run(3)
+end
+test("garrisonAtStart guards an owned zone from the start of a battle", function()
+    start_guarded()
+    eq(garrisons(1), "Works Red", "Red garrisons"); eq(garrisons(2), "Works Blue", "Blue garrisons")
+end)
+test("a garrison lost in battle does not come back at a restart, a living one comes back once", function()
+    start_guarded()
+    for _, g in ipairs(coalition.getGroups(1)) do if g:getName():find("^GARRISON_") then g:destroy() end end
+    persistence.doSaveMission(); start_guarded()
+    eq(garrisons(1), "", "Red garrisons"); eq(garrisons(2), "Works Blue", "Blue garrisons")
+end)
+test("the next battle starts with fresh garrisons", function()
+    start_guarded(); win(2)
+    start_guarded()
+    eq(campaign.map, 4, "map"); eq(garrisons(1), "Works Closed", "Red garrisons"); eq(garrisons(2), "", "Blue garrisons")
+end)
+
 -- ---- border and front line ---------------------------------------------------------------
 -- The test world is one row of bases along z, so a front line crosses x = 0 between two of them.
 local function front(color) -- z where the lines of this colour cross x = 0

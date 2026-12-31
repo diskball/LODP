@@ -19,6 +19,8 @@ MISSION EDITOR SETUP:
   3. On each owned zone that should receive a garrison, add zone property:
        garrison = true
      Zones without this property are ignored regardless of airbase type.
+     Add  garrisonAtStart = true  to give its first owner a garrison too, when a new
+     battle starts (no garrisons in the save). Neutral and closed zones get none.
   4. Place a trigger zone named "baseGarrisonConfig" (optional) with any of these
      zone properties to override defaults:
        spawnRadius  (number)  – metres, clamped to zone radius (default 300)
@@ -31,7 +33,7 @@ LOAD ORDER: after CTLD & Menus_refactored.lua, before mist
 ]]
 
 baseGarrison = {}
-baseGarrison.version      = "1.1.0"
+baseGarrison.version      = "1.2.0"
 baseGarrison.spawnRadius  = 300        -- metres; clamped to zone.radius at spawn time
 baseGarrison.redTemplate  = "GARRISON_RED"
 baseGarrison.blueTemplate = "GARRISON_BLUE"
@@ -50,6 +52,34 @@ local function dbg(msg)
     env.info("baseGarrison: " .. msg)
     if baseGarrison.verbose then
         trigger.action.outText("[baseGarrison] " .. msg, 10)
+    end
+end
+
+--- Place a garrison of this side at a random point in the zone.
+function baseGarrison.spawnAt(zone, newOwner)
+    local template = newOwner == 1 and baseGarrison.redTemplate or baseGarrison.blueTemplate
+    local radius   = math.min(baseGarrison.spawnRadius, zone.radius)
+
+    -- Uniform random point within the zone
+    local angle     = math.random() * 2 * math.pi
+    local dist      = math.sqrt(math.random()) * radius
+    local spawnVec2 = {
+        x = zone.point.x + dist * math.cos(angle),
+        y = zone.point.z + dist * math.sin(angle),
+    }
+    dbg("spawn point: dist=" .. math.floor(dist) .. "m angle=" .. math.floor(math.deg(angle)) .. "deg")
+
+    local alias = template .. "_" .. zone.name .. "_" .. tostring(math.floor(timer.getTime()))
+    local spawnedGroup
+    local spawnOk, spawnErr = pcall(function()
+        spawnedGroup = SPAWN:NewWithAlias(template, alias):SpawnFromVec2(spawnVec2)
+    end)
+
+    if not spawnOk then
+        dbg("spawn FAILED at '" .. zone.name .. "' template='" .. template .. "': " .. tostring(spawnErr))
+    else
+        baseGarrison.activeGroups[zone.name] = { group = spawnedGroup, side = newOwner, spawnVec2 = spawnVec2 }
+        dbg("garrison spawned — side=" .. newOwner .. " zone='" .. zone.name .. "' template='" .. template .. "' alias='" .. alias .. "' radius=" .. radius)
     end
 end
 
@@ -72,30 +102,7 @@ function baseGarrison.onZoneCaptured(zone, newOwner, lastOwner)
         end
         baseGarrison.activeGroups[zone.name] = nil
 
-        local template = newOwner == 1 and baseGarrison.redTemplate or baseGarrison.blueTemplate
-        local radius   = math.min(baseGarrison.spawnRadius, zone.radius)
-
-        -- Uniform random point within the zone
-        local angle     = math.random() * 2 * math.pi
-        local dist      = math.sqrt(math.random()) * radius
-        local spawnVec2 = {
-            x = zone.point.x + dist * math.cos(angle),
-            y = zone.point.z + dist * math.sin(angle),
-        }
-        dbg("spawn point: dist=" .. math.floor(dist) .. "m angle=" .. math.floor(math.deg(angle)) .. "deg")
-
-        local alias = template .. "_" .. zone.name .. "_" .. tostring(math.floor(timer.getTime()))
-        local spawnedGroup
-        local spawnOk, spawnErr = pcall(function()
-            spawnedGroup = SPAWN:NewWithAlias(template, alias):SpawnFromVec2(spawnVec2)
-        end)
-
-        if not spawnOk then
-            dbg("spawn FAILED at '" .. zone.name .. "' template='" .. template .. "': " .. tostring(spawnErr))
-        else
-            baseGarrison.activeGroups[zone.name] = { group = spawnedGroup, side = newOwner, spawnVec2 = spawnVec2 }
-            dbg("garrison spawned — side=" .. newOwner .. " zone='" .. zone.name .. "' template='" .. template .. "' alias='" .. alias .. "' radius=" .. radius)
-        end
+        baseGarrison.spawnAt(zone, newOwner)
     end)
     if not ok then
         env.info("baseGarrison: unhandled error in onZoneCaptured: " .. tostring(err))
@@ -118,9 +125,11 @@ function baseGarrison.saveData()
 end
 
 function baseGarrison.loadMission()
-    local theData = persistence.getSavedDataForModule("baseGarrison")
+    local theData = persistence and persistence.active and persistence.hasData
+        and persistence.getSavedDataForModule("baseGarrison")
     if not theData then
         dbg("no saved garrison data, fresh start")
+        baseGarrison.placeFirst()
         return
     end
     for zoneName, entry in pairs(theData) do
@@ -143,6 +152,15 @@ function baseGarrison.loadMission()
     end
 end
 
+--- A new battle: garrisons for zones that start with an owner.
+function baseGarrison.placeFirst()
+    for _, zone in pairs(cfxOwnedZones.zones) do
+        if (zone.owner == 1 or zone.owner == 2) and zone:getBoolFromZoneProperty("garrisonAtStart", false) then
+            baseGarrison.spawnAt(zone, zone.owner)
+        end
+    end
+end
+
 function baseGarrison.start()
     local cfg = cfxZones.getZoneByName("baseGarrisonConfig")
     if cfg then
@@ -156,11 +174,9 @@ function baseGarrison.start()
 
     if persistence and persistence.active then
         persistence.registerModule("baseGarrison", { persistData = baseGarrison.saveData })
-        if persistence.hasData then
-            -- Defer restore by one second so MOOSE (SPAWN) is fully initialized
-            timer.scheduleFunction(baseGarrison.loadMission, nil, timer.getTime() + 1)
-        end
     end
+    -- Defer by one second so MOOSE (SPAWN) is fully initialized
+    timer.scheduleFunction(baseGarrison.loadMission, nil, timer.getTime() + 1)
 
     if persistence then
         missionCommands.addCommand("Save Mission", nil, persistence.doSaveMission)

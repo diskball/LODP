@@ -53,7 +53,7 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `FARP_FJ21` | 2 | red |
 | `FARP_FK72` | 0 | neutral (change) |
 | `FARP_FK24` | 0 | neutral (change) |
-| `Blue Factory 2` | 2 | neutral (change) |
+| `Blue Factory 2` | 2 | blue |
 | `Sukhumi-Babushara` | 3 | blue (change) |
 | `Batumi` | 3 | blue (change) |
 | `FARP_FH66` | 3 | blue (change) |
@@ -75,7 +75,7 @@ Add `campaignMap` and set `owner`. "(change)" marks owners that differ from the 
 | `FARP_LP87` | 4 | blue |
 | `Mozdok` | 4 | red (change) |
 | `Beslan` | 4 | red (change) |
-| `Red Factory 2` | 4 | neutral (change) |
+| `Red Factory 2` | 4 | red |
 | `Tbilisi-Lockini` | 5 | red |
 | `Red Factory 1` | 5 | red |
 
@@ -87,6 +87,7 @@ Changes that make the two sides equal:
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
 | `Nalchik`, `Mozdok`, `FARP_KQ61` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
+| `Blue Factory 2`, `Red Factory 2` | `garrison` = `true` and `garrisonAtStart` = `true`: each starts with the side that was pushed back onto its map, and with a garrison |
 | `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
 
 The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a JTAC and gets nothing.
