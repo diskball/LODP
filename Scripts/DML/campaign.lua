@@ -469,6 +469,12 @@ function campaign.saveData()
     return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies }
 end
 
+-- What winning the active map brings a side
+function campaign.prize(side)
+    local target = campaign.map + (side == 2 and 1 or -1)
+    return campaign.isBattleMap(target) and "moves on to map " .. target or "wins the campaign"
+end
+
 function campaign.showStatus()
     if campaign.over then return trigger.action.outText(campaign.result, 20) end
     local lists = cfxOwnedZones.zonesByOwner(true)
@@ -480,9 +486,13 @@ function campaign.showStatus()
     if #lists[3] > 0 then text = text .. "\nContested: " .. table.concat(lists[3], ", ") end
     local side, left = cfxOwnedZones.countdownLeft()
     if side then
-        text = text .. string.format("\n%s holds all %d and wins in %d:%02d.", SIDE_NAME[side], total, math.floor(left / 60), left % 60)
+        text = text .. string.format("\n%s holds all %d and wins map %d in %d:%02d.", SIDE_NAME[side], total, campaign.map, math.floor(left / 60), left % 60)
     else
-        text = text .. "\nHold all " .. total .. " for " .. string.format("%g", cfxOwnedZones.victoryCountdown / 60) .. " minutes to win the map."
+        -- "Blue then moves on to map 4, Red to map 2"
+        local blue, red = campaign.prize(2), campaign.prize(1)
+        if blue:find("^moves") then red = red:gsub("^moves on ", "") end
+        text = text .. "\nHold all " .. total .. " for " .. string.format("%g", cfxOwnedZones.victoryCountdown / 60)
+            .. " minutes to win map " .. campaign.map .. ". Blue then " .. blue .. ", Red " .. red .. "."
     end
     trigger.action.outText(text, 20)
 end
