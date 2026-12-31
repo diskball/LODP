@@ -1,5 +1,5 @@
 cfxPlayerScore = {}
-cfxPlayerScore.version = "5.4.0"
+cfxPlayerScore.version = "5.5.0"
 cfxPlayerScore.name = "cfxPlayerScore" -- compatibility with flag bangers
 cfxPlayerScore.firstSave = true -- to force overwrite 
 --[[-- VERSION HISTORY
@@ -26,7 +26,8 @@ cfxPlayerScore.firstSave = true -- to force overwrite
           - invokeCB when scoring 
     5.4.0 - points can depend on the weapon, through killLog
           - a kill that DCS reports twice scores once 
-          - one landing award per flight 
+    5.5.0 - one landing award per flight 
+          - landing message tells points, money and bank balance apart 
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
           to faction now, reverse invocation direction with PlayerScore
@@ -608,8 +609,8 @@ function cfxPlayerScore.scoreTextForAllPlayers(ranked)
     end
     if dcsCommon.getSizeOfTable(theScores) < 1 then theText = theText .. "  (No score yet)\n" end
     if cfxPlayerScore.reportCoalition then 
-        theText = theText .. "\nRED  total: " .. cfxPlayerScore.coalitionScore[1]
-        theText = theText .. "\nBLUE total: " .. cfxPlayerScore.coalitionScore[2]
+        theText = theText .. "\nPoints scored by RED: " .. cfxPlayerScore.coalitionScore[1]
+        theText = theText .. "\nPoints scored by BLUE: " .. cfxPlayerScore.coalitionScore[2]
     end
     return theText
 end
@@ -992,6 +993,13 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
     timer.scheduleFunction(cfxPlayerScore.scheduledAward, args, timer.getTime() + cfxPlayerScore.delayAfterLanding)
 end
 
+-- 20850 -> "20,850" 
+function cfxPlayerScore.number2text(n)
+    local text, count = string.format("%.0f", n), nil
+    repeat text, count = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2") until count == 0 
+    return text 
+end
+
 function cfxPlayerScore.scheduledAward(args)
     -- called with player name and unit name in args 
     local playerName = args[1]
@@ -1041,15 +1049,18 @@ function cfxPlayerScore.scheduledAward(args)
     
     local hasAward = false 
     -- when we get here we award all scores, kills, and feats 
-    local desc = "\nPlayer " .. playerName .. " is awarded:\n"
+    local num = cfxPlayerScore.number2text 
+    local sideName = playerSide == 1 and "Red" or "Blue"
+    local desc = "\n" .. playerName .. " landed safely.\n"
     -- score and total score 
     if theScore.scoreaccu > 0 then -- remember: negatives are immediate 
         theScore.score = theScore.score + theScore.scoreaccu
-        desc = desc .. "  score: " .. theScore.scoreaccu .. " for a new total of " .. theScore.score .. "\n"
+        desc = desc .. "  " .. playerName .. " earned: " .. num(theScore.scoreaccu) .. " points (score now " .. num(theScore.score) .. ")\n"
         cfxPlayerScore.coalitionScore[playerSide] = cfxPlayerScore.coalitionScore[playerSide] + theScore.scoreaccu
         if bank and bank.addFunds then 
-            bank.addFunds(playerSide, cfxPlayerScore.score2finance * theScore.scoreaccu)
-            desc = desc .. "(transferred §" .. cfxPlayerScore.score2finance * theScore.scoreaccu .. " to funding)\n"
+            local money = cfxPlayerScore.score2finance * theScore.scoreaccu
+            bank.addFunds(playerSide, money)
+            desc = desc .. "  " .. sideName .. " earned from this: §" .. num(money) .. "\n"
         end
         theScore.scoreaccu = 0 
         hasAward = true 
@@ -1075,7 +1086,10 @@ function cfxPlayerScore.scheduledAward(args)
         hasAward = true 
     end
     theScore.featQueue = {}
-    if cfxPlayerScore.reportCoalition then desc = desc .. "\nCoalition Total: " .. cfxPlayerScore.coalitionScore[playerSide] end
+    if cfxPlayerScore.reportCoalition and bank and bank.getBalance then 
+        local ok, balance = bank.getBalance(playerSide)
+        if ok then desc = desc .. "\n" .. sideName .. "'s bank balance now: §" .. num(balance) end 
+    end
     -- output score 
     desc = desc .. "\n"
     if hasAward then trigger.action.outTextForCoalition(coa, desc, 30) end 

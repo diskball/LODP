@@ -1191,9 +1191,11 @@ test("a kill reported twice scores once, in either order, until the unit spawns 
     M.combat("S_EVENT_KILL", p, { target = again }); eq(score(), 20, "score after killing a new unit")
 end)
 -- Landing: DCS sent runway touch, then the landing 22 seconds later (31 Dec 2026)
-local function load_landing(deferred)
+local function load_landing(deferred, extra)
     M.useFakeFiles(); M.dirs["SG\\Logs"] = true
-    world_with({ M.zone("playerScoreConfig", 0, 0, { landing = 10, deferred = deferred and "yes" or "no" }),
+    local config = { landing = 10, deferred = deferred and "yes" or "no" }
+    for k, v in pairs(extra or {}) do config[k] = v end
+    world_with({ M.zone("playerScoreConfig", 0, 0, config),
                  M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
     M.load("dcsCommon", "cfxZones", "cfxMX", "bank", "cfxScoreTable", "killPoints", "killLog", "cfxPlayerScore")
     M.run(2); set_score(0)
@@ -1222,6 +1224,20 @@ end)
 test("a new aircraft gets its own landing award", function()
     local p = load_landing(); leave(p); M.run(300); touch_and_land(p)
     local q = spawn("UH-1H", MOB); M.run(20); leave(q); M.run(300); touch_and_land(q); eq(score(), 20, "score")
+end)
+test("the landing message tells the points, the money and the balance apart", function()
+    local p = load_landing(true, { score2finance = 2, reportCoalition = "yes" })
+    bank.addFunds(2, 20130 - select(2, bank.getBalance(2))); set_score(1390)
+    leave(p); M.run(300); die(target("jet", "MiG-29S", { Planes = true }, 0), p, { weapon_name = "AIM-120C" })
+    M.event("S_EVENT_LAND", p); M.run(15)
+    local text
+    for _, s in ipairs(M.messages) do if s:find("landed safely", 1, true) then text = s end end
+    for _, want in ipairs({ "Pilot earned: 60 points (score now 1,450)", "Blue earned from this: §120", "Blue's bank balance now: §20,250" }) do
+        eq(text:find(want, 1, true) ~= nil, true, want)
+    end
+    eq(text:find("Coalition Total", 1, true), nil, "old total")
+    eq(select(2, bank.getBalance(2)), 20250, "bank balance")
+    for n, want in pairs({ [0] = "0", [999] = "999", [1000] = "1,000", [-1234567] = "-1,234,567" }) do eq(cfxPlayerScore.number2text(n), want, "number") end
 end)
 test("the second landing event still pays points the first one could not", function()
     local p = load_landing(true); leave(p); M.run(300)
