@@ -602,19 +602,48 @@ local GUARDED = {
     { "Works Blue", { campaignMap = 3, owner = "blue" } }, { "Works Red", { campaignMap = 3, owner = "red" } },
     { "Works Neutral", { campaignMap = 3, owner = "neutral" } }, { "Works Closed", { campaignMap = 4, owner = "red" } },
 }
-local function start_guarded()
+local function start_guarded(config)
     local zones = { M.zone("baseGarrisonConfig", 0, 0, { redTemplate = "GARRISON_red", blueTemplate = "GARRISON_blue" }) }
     for i, w in ipairs(GUARDED) do
         w[2].garrison, w[2].garrisonAtStart = "true", "true"
         zones[#zones + 1] = M.zone(w[1], 40000, 300000 + i * 10000, w[2])
     end
     zones[#zones + 1] = M.zone("Works Capture Only", 40000, 360000, { campaignMap = 3, owner = "red", garrison = "true" })
-    start_campaign(nil, zones)
+    start_campaign(config, zones)
     M.load("baseGarrison"); M.run(3)
 end
 test("garrisonAtStart guards an owned zone from the start of a battle", function()
     start_guarded()
     eq(garrisons(1), "Works Red", "Red garrisons"); eq(garrisons(2), "Works Blue", "Blue garrisons")
+end)
+test("garrisonAtStart leaves a base alone while it is a forward base", function()
+    GUARDED[4][2].zoneType = "FOB"
+    start_guarded({ startMap = 3, forward3Red = "Works Closed" })
+    GUARDED[4][2].zoneType = nil
+    eq(owner("Works Closed"), 1, "owner of the forward base"); eq(garrisons(1), "Works Red", "Red garrisons")
+end)
+test("a garrison stands clear of the runway and inside its zone, every unit of it", function()
+    start_guarded()
+    local units = { { x = 5000, y = 9000 }, { x = 5000 - 500, y = 9000 + 300 }, { x = 5000 + 280, y = 9000 - 450 } }
+    cfxMX.getGroupFromDCSbyName = function() return { units = units, route = { points = { { x = 5000, y = 9000 } } } } end
+    local zone = cfxOwnedZones.getOwnedZoneByName("Works Red")
+    zone.radius = 1100
+    local surface, spawn, at = land.getSurfaceType, SPAWN, nil
+    land.getSurfaceType = function(p) return math.abs(p.x - zone.point.x) < 60 and land.SurfaceType.RUNWAY or land.SurfaceType.LAND end
+    SPAWN = { NewWithAlias = function() return { SpawnFromVec2 = function(_, v) at = v end } end }
+    local bad = 0
+    for _ = 1, 100 do
+        baseGarrison.spawnAt(zone, 1)
+        for _, u in ipairs(units) do
+            local x, z = at.x + u.x - 5000 - zone.point.x, at.y + u.y - 9000 - zone.point.z
+            if math.abs(x) < 60 or x * x + z * z > 1100 ^ 2 then bad = bad + 1 end
+        end
+    end
+    -- all runway: it still picks a point
+    land.getSurfaceType = function() return land.SurfaceType.RUNWAY end
+    at = nil; baseGarrison.spawnAt(zone, 1)
+    land.getSurfaceType, SPAWN = surface, spawn
+    eq(bad, 0, "units on the runway or outside the zone"); eq(at ~= nil, true, "a point when nothing is clear")
 end)
 test("a garrison lost in battle does not come back at a restart, a living one comes back once", function()
     start_guarded()

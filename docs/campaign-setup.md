@@ -87,6 +87,7 @@ Changes that make the two sides equal:
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
 | `Nalchik`, `Mozdok`, `FARP_KQ61` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
+| `Gudauta`, `Nalchik` | also `garrisonAtStart` = `true`: the attacker's airfield starts with a garrison on maps 2 and 4. On map 3 Nalchik is a forward base and gets none |
 | `Blue Factory 2`, `Red Factory 2` | `garrison` = `true` and `garrisonAtStart` = `true`: each starts with the side that was pushed back onto its map, and with a garrison |
 | `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
 

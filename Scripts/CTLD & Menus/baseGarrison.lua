@@ -5,7 +5,8 @@ baseGarrison.lua
 Automatically spawns a template AI garrison group when a zone is captured
 by RED or BLUE. Only zones marked with garrison=true zone property fire.
 
-The garrison spawns at a random position within the zone's own radius, so it is
+The garrison spawns at a random position near the zone centre, clear of runways and
+water and with every unit within the zone's own radius, so it is
 always inside the capture boundary — guaranteeing it must be killed before the
 base can be recaptured.
 
@@ -20,7 +21,8 @@ MISSION EDITOR SETUP:
        garrison = true
      Zones without this property are ignored regardless of airbase type.
      Add  garrisonAtStart = true  to give its first owner a garrison too, when a new
-     battle starts (no garrisons in the save). Neutral and closed zones get none.
+     battle starts (no garrisons in the save). Neutral, closed, home
+     and forward zones get none.
   4. Place a trigger zone named "baseGarrisonConfig" (optional) with any of these
      zone properties to override defaults:
        spawnRadius  (number)  – metres, clamped to zone radius (default 300)
@@ -55,19 +57,48 @@ local function dbg(msg)
     end
 end
 
---- Place a garrison of this side at a random point in the zone.
+--- Where the units of a template stand, relative to the point it is spawned at.
+local function unitOffsets(template)
+    local group = cfxMX and cfxMX.getGroupFromDCSbyName(template)
+    local first = group and group.route and group.route.points and group.route.points[1]
+    if not first then return { { x = 0, y = 0 } } end
+    local offsets = {}
+    for i, unit in ipairs(group.units) do offsets[i] = { x = unit.x - first.x, y = unit.y - first.y } end
+    return offsets
+end
+
+--- A random point near the zone centre from which every unit stands on land and in the
+--- zone, clear of runways. Looks further out after every 50 misses. If no point is fully
+--- clear, returns the one with the fewest units in a bad place.
+function baseGarrison.findClearPoint(zone, template)
+    local offsets, best, fewest = unitOffsets(template), nil, math.huge
+    local function isBad(x, y)
+        if dcsCommon.dist({ x = x, y = 0, z = y }, { x = zone.point.x, y = 0, z = zone.point.z }) > zone.radius then return true end
+        for _, side in ipairs({ { 0, 0 }, { 25, 0 }, { -25, 0 }, { 0, 25 }, { 0, -25 } }) do -- metres around the unit
+            local surface = land.getSurfaceType({ x = x + side[1], y = y + side[2] })
+            if surface == land.SurfaceType.RUNWAY or surface == land.SurfaceType.WATER
+                or surface == land.SurfaceType.SHALLOW_WATER then return true end
+        end
+        return false
+    end
+    for try = 0, 299 do
+        local radius = math.min(baseGarrison.spawnRadius * (1 + math.floor(try / 50)), zone.radius)
+        local angle, dist = math.random() * 2 * math.pi, math.sqrt(math.random()) * radius
+        local point, bad = { x = zone.point.x + dist * math.cos(angle), y = zone.point.z + dist * math.sin(angle) }, 0
+        for _, o in ipairs(offsets) do
+            if isBad(point.x + o.x, point.y + o.y) then bad = bad + 1 end
+        end
+        if bad < fewest then best, fewest = point, bad end
+        if bad == 0 then break end
+    end
+    if fewest > 0 then env.warning("baseGarrison: no fully clear spot at '" .. zone.name .. "', units in a bad place: " .. fewest) end
+    return best
+end
+
+--- Place a garrison of this side at a clear point in the zone.
 function baseGarrison.spawnAt(zone, newOwner)
     local template = newOwner == 1 and baseGarrison.redTemplate or baseGarrison.blueTemplate
-    local radius   = math.min(baseGarrison.spawnRadius, zone.radius)
-
-    -- Uniform random point within the zone
-    local angle     = math.random() * 2 * math.pi
-    local dist      = math.sqrt(math.random()) * radius
-    local spawnVec2 = {
-        x = zone.point.x + dist * math.cos(angle),
-        y = zone.point.z + dist * math.sin(angle),
-    }
-    dbg("spawn point: dist=" .. math.floor(dist) .. "m angle=" .. math.floor(math.deg(angle)) .. "deg")
+    local spawnVec2 = baseGarrison.findClearPoint(zone, template)
 
     local alias = template .. "_" .. zone.name .. "_" .. tostring(math.floor(timer.getTime()))
     local spawnedGroup
@@ -79,7 +110,7 @@ function baseGarrison.spawnAt(zone, newOwner)
         dbg("spawn FAILED at '" .. zone.name .. "' template='" .. template .. "': " .. tostring(spawnErr))
     else
         baseGarrison.activeGroups[zone.name] = { group = spawnedGroup, side = newOwner, spawnVec2 = spawnVec2 }
-        dbg("garrison spawned — side=" .. newOwner .. " zone='" .. zone.name .. "' template='" .. template .. "' alias='" .. alias .. "' radius=" .. radius)
+        dbg("garrison spawned — side=" .. newOwner .. " zone='" .. zone.name .. "' template='" .. template .. "' alias='" .. alias .. "'")
     end
 end
 
@@ -155,7 +186,8 @@ end
 --- A new battle: garrisons for zones that start with an owner.
 function baseGarrison.placeFirst()
     for _, zone in pairs(cfxOwnedZones.zones) do
-        if (zone.owner == 1 or zone.owner == 2) and zone:getBoolFromZoneProperty("garrisonAtStart", false) then
+        local contestable = not (campaign and campaign.active) or campaign.zones[zone] == "battle"
+        if contestable and (zone.owner == 1 or zone.owner == 2) and zone:getBoolFromZoneProperty("garrisonAtStart", false) then
             baseGarrison.spawnAt(zone, zone.owner)
         end
     end
