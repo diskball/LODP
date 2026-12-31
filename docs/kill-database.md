@@ -51,6 +51,12 @@ If two weapons fit, it does not guess. `credit` is `last_hit` when no kill event
 - An `awards` value above 1 means the game gave points twice for one kill.
 - With `deferred` scoring on, `points` are the points queued until landing.
 
+## Web page
+
+Run `tools/start_event_viewer.bat`, or `python tools/event_viewer.py`. It opens a page with everything in the database, refreshed every 2 seconds, with filters for player, weapon, target and mission run. Only that PC can open the page, and it only reads the database. It also works when the collector is not running.
+
+It uses `LODP_events.db` in its own folder, else the one in the DCS folder, or the file given with `--db`. Keep `event_viewer.py`, `event_viewer.html` and `event_collector.py` together.
+
 ## Tests
 
-`lua5.1 tests/run.lua` and `python3 tests/test_event_collector.py`. Both use stand-in DCS events. What DCS really sends still has to be checked in the game.
+`lua5.1 tests/run.lua`, `python3 tests/test_event_collector.py` and `python3 tests/test_event_viewer.py`. They use stand-in DCS events. What DCS really sends still has to be checked in the game.
