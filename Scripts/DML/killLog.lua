@@ -1,5 +1,5 @@
 killLog = {}
-killLog.version = "1.1.0"
+killLog.version = "1.1.1"
 killLog.requiredLibs = { "dcsCommon", "cfxZones" }
 --[[--
     Works out "player X used weapon Y to kill Z", writes it out for the event
@@ -31,6 +31,7 @@ local FLIGHT = { [EV.TAKEOFF] = "takeoff", [EV.LAND] = "land", [EV.CRASH] = "cra
                  [EV.PILOT_DEAD] = "pilot_dead", [EV.BIRTH] = "spawn", [54] = "takeoff", [55] = "land" }
 local SHOT_WINDOW = 180 -- seconds a shot can explain a hit or kill
 local GUN_WINDOW = 10   -- seconds after the trigger is released
+local SAME_FLIGHT = 120 -- seconds in which a second takeoff or landing event is the same one
 local SETTLE = 2        -- seconds to wait for the other events about the same kill
 
 killLog.applyFactors = false
@@ -44,6 +45,7 @@ killLog.guns = {}     -- [shooter] = { weapon, t, firing }
 killLog.hits = {}     -- [target] = { by = [shooter] = hit, last = hit }
 killLog.pendingHits = {}
 killLog.pendingKills = {}
+killLog.lastFlight = {} -- [unit name] = { what, t }
 killLog.dead = {}     -- [target] = true once its kill is recorded, until it spawns again
 killLog.awards = {}   -- [target] = points cfxPlayerScore gave
 killLog.queue, killLog.seq = {}, 0
@@ -495,11 +497,17 @@ local function flight(e, what)
     local name = text(ask(e.initiator, "getName"))
     if e.id == EV.BIRTH and name then -- a new unit can reuse the name of a dead one
         killLog.known[name], killLog.dead[name], killLog.hits[name], killLog.awards[name] = nil, nil, nil, nil
-        killLog.shots[name], killLog.guns[name] = nil, nil
+        killLog.shots[name], killLog.guns[name], killLog.lastFlight[name] = nil, nil, nil
     end
     local d = killLog.describe(e.initiator)
     if not d or not d.player then return end
     if e.id == EV.BIRTH or what == "takeoff" then killLog.learnLoadout(e.initiator) end
+    if what == "takeoff" or what == "land" then
+        -- DCS sends two events for each: leaving the runway and takeoff, touchdown and landing
+        local last, now = killLog.lastFlight[name or ""], timer.getTime()
+        if last and last.what == what and now - last.t < SAME_FLIGHT then return end
+        killLog.lastFlight[name or ""] = { what = what, t = now }
+    end
     local data = { what = what, place = text(ask(e.place, "getName")) }
     who(data, "killer", d)
     killLog.write("flight", data)

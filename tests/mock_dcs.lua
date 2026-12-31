@@ -172,7 +172,7 @@ coalition = {
 }
 world = {
     event = { S_EVENT_SHOT = 1, S_EVENT_HIT = 2, S_EVENT_SHOOTING_START = 23, S_EVENT_SHOOTING_END = 24, S_EVENT_KILL = 28,
-              S_EVENT_UNIT_LOST = 30, S_EVENT_MISSION_END = 12, S_EVENT_TAKEOFF = 3, S_EVENT_LAND = 4, S_EVENT_CRASH = 5, S_EVENT_EJECTION = 6, S_EVENT_DEAD = 8,
+              S_EVENT_UNIT_LOST = 30, S_EVENT_RUNWAY_TAKEOFF = 54, S_EVENT_RUNWAY_TOUCH = 55, S_EVENT_MISSION_END = 12, S_EVENT_TAKEOFF = 3, S_EVENT_LAND = 4, S_EVENT_CRASH = 5, S_EVENT_EJECTION = 6, S_EVENT_DEAD = 8,
               S_EVENT_PILOT_DEAD = 9, S_EVENT_BIRTH = 15, S_EVENT_PLAYER_ENTER_UNIT = 20, S_EVENT_PLAYER_LEAVE_UNIT = 21 },
     addEventHandler = function(h) M.handlers[#M.handlers + 1] = h end,
     getAirbases = function() return airbases end, searchObjects = function() end, VolumeType = enum(),

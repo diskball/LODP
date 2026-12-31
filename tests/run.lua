@@ -1190,6 +1190,46 @@ test("a kill reported twice scores once, in either order, until the unit spawns 
     local again = target("tank"); M.event("S_EVENT_BIRTH", again)
     M.combat("S_EVENT_KILL", p, { target = again }); eq(score(), 20, "score after killing a new unit")
 end)
+-- Landing: DCS sent runway touch, then the landing 22 seconds later (31 Dec 2026)
+local function load_landing(deferred)
+    M.useFakeFiles(); M.dirs["SG\\Logs"] = true
+    world_with({ M.zone("playerScoreConfig", 0, 0, { landing = 10, deferred = deferred and "yes" or "no" }),
+                 M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
+    M.load("dcsCommon", "cfxZones", "cfxMX", "bank", "cfxScoreTable", "killPoints", "killLog", "cfxPlayerScore")
+    M.run(2); set_score(0)
+    local p = spawn("F-16C_50", MOB); M.run(20)
+    return p
+end
+local function leave(p) M.event("S_EVENT_RUNWAY_TAKEOFF", p); M.run(3); M.event("S_EVENT_TAKEOFF", p) end
+local function touch_and_land(p) M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(22); M.event("S_EVENT_LAND", p); M.run(15) end
+for _, deferred in ipairs({ false, true }) do
+    test("a landing is awarded once per flight" .. (deferred and ", with points paid on landing" or ""), function()
+        local p = load_landing(deferred)
+        leave(p); M.run(300); touch_and_land(p); eq(score(), 10, "score after the first flight")
+        M.event("S_EVENT_LAND", p); M.run(15); eq(score(), 10, "score after one more landing event")
+        leave(p); M.run(300); touch_and_land(p); eq(score(), 20, "score after the second flight")
+        local n = { takeoff = 0, land = 0, spawn = 0 }
+        for _, r in ipairs(rows("flight")) do n[r.what] = n[r.what] + 1 end
+        eq(n.takeoff, 2, "takeoff rows"); eq(n.land, 2, "landing rows")
+    end)
+end
+test("a bounce is part of the same landing", function()
+    local p = load_landing()
+    leave(p); M.run(300)
+    M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(1); M.event("S_EVENT_RUNWAY_TAKEOFF", p); M.run(2)
+    touch_and_land(p); eq(score(), 10, "score")
+end)
+test("a new aircraft gets its own landing award", function()
+    local p = load_landing(); leave(p); M.run(300); touch_and_land(p)
+    local q = spawn("UH-1H", MOB); M.run(20); leave(q); M.run(300); touch_and_land(q); eq(score(), 20, "score")
+end)
+test("the second landing event still pays points the first one could not", function()
+    local p = load_landing(true); leave(p); M.run(300)
+    die(target("tank"), p, { weapon_name = "GBU_12" }); eq(score(), 0, "score in the air")
+    p.inAir = function() return true end
+    M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(12); eq(score(), 0, "score while bouncing")
+    p.inAir = nil; M.event("S_EVENT_LAND", p); M.run(15); eq(score(), 20, "score after landing")
+end)
 test("cfxPlayerScore scores as before without killLog", function()
     load_score_scripts(); set_score(0)
     die(target("tank"), spawn("F-16C_50", MOB), { weapon_name = "M_61" }); eq(score(), 10, "score")

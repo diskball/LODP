@@ -26,6 +26,7 @@ cfxPlayerScore.firstSave = true -- to force overwrite
           - invokeCB when scoring 
     5.4.0 - points can depend on the weapon, through killLog
           - a kill that DCS reports twice scores once 
+          - one landing award per flight 
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
           to faction now, reverse invocation direction with PlayerScore
@@ -892,6 +893,19 @@ function cfxPlayerScore.processKill(killer, victim, theEvent)
     if victim.getName and victim:getName() then cfxPlayerScore.damaged[victim:getName()] = nil end
 end
 
+-- One flight can bring several landing events: runway touch, landing, bounces.
+-- Returns true for the first one of a flight 
+cfxPlayerScore.tookOff = {} -- [unit name] = time, nil once landed 
+cfxPlayerScore.hasLanded = {} -- [unit name] = true after the first landing 
+cfxPlayerScore.repeatedLanding = false 
+function cfxPlayerScore.isNewLanding(uName)
+    local since, landedBefore = cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName]
+    cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName] = nil, true 
+    -- a hop shorter than the landing delay is a bounce 
+    if since then return timer.getTime() - since >= cfxPlayerScore.delayBetweenLandings end 
+    return not landedBefore -- air start, or DCS did not report the takeoff 
+end
+
 function cfxPlayerScore.handlePlayerLanding(theEvent)
     local thePlayerUnit = theEvent.initiator
     local theLoc = thePlayerUnit:getPoint()     
@@ -902,7 +916,10 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
     -- see if a feat is available for this landing 
     local landingFeats = cfxPlayerScore.featsForLocation(playerName, theLoc, playerSide,"LANDING")    
     -- check if landing is awardable
-    if cfxPlayerScore.landing > 0 or #landingFeats > 0 then 
+    -- DCS reports the touchdown and then the landing: award only the first, 
+    -- but let the second one claim pending scores in case the first could not 
+    local repeated = cfxPlayerScore.repeatedLanding
+    if not repeated and (cfxPlayerScore.landing > 0 or #landingFeats > 0) then 
         -- yes, landings are awarded a score. do it
         desc = "Landed"
         if #landingFeats > 0 then 
@@ -941,6 +958,7 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
     -- only continue if there is anything to award 
     local killSize = dcsCommon.getSizeOfTable(theScore.killQueue)
     local featSize = dcsCommon.getSizeOfTable(theScore.featQueue)
+    if repeated and killSize < 1 and featSize < 1 and theScore.scoreaccu < 1 then return end -- all claimed 
     if cfxPlayerScore.verbose then trigger.action.outText("+++pScr: prepping deferred score for <" .. playerName ..">", 30) end
     
     -- see if player landed in a scoreSafe zone 
@@ -1241,6 +1259,7 @@ function cfxPlayerScore.isScoreEvent(theEvent)
         -- link player with their unit
         cfxPlayerScore.linkUnitWithPlayer(theUnit)
         cfxPlayerScore.unitSpawnTime[uName] = timer.getTime() -- to detect 'early landing' 
+        cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName] = nil, nil 
         return true -- do post-proccing
     end
     
@@ -1250,6 +1269,7 @@ function cfxPlayerScore.isScoreEvent(theEvent)
         local now = timer.getTime()
         local playerName = theUnit:getPlayerName() 
         cfxPlayerScore.lastPlayerLanding[playerName] = now -- overwrite 
+        cfxPlayerScore.tookOff[uName] = now 
         return false 
     end
     
@@ -1269,6 +1289,7 @@ function cfxPlayerScore.isScoreEvent(theEvent)
             cfxPlayerScore.lastPlayerLanding[playerName] = now -- just for the sake of it 
             return false 
         end         
+        cfxPlayerScore.repeatedLanding = not cfxPlayerScore.isNewLanding(uName)
         local lastLanding = cfxPlayerScore.lastPlayerLanding[playerName]
         cfxPlayerScore.lastPlayerLanding[playerName] = now -- overwrite 
         if lastLanding and lastLanding + cfxPlayerScore.delayBetweenLandings > now then 
