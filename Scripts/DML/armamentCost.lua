@@ -1,6 +1,6 @@
 --[[
 armamentCost.lua
-Version: 1.7.0
+Version: 1.8.0
 
 PURPOSE:
 Charges individual player score (cfxPlayerScore) per sortie when taking off from
@@ -48,7 +48,7 @@ DEPENDENCIES:
 --]]
 
 armamentCost = {}
-armamentCost.version      = "1.7.0"
+armamentCost.version      = "1.8.0"
 -- cfxPlayerScore is looked up when it is needed, not here, so this script may
 -- load before it. A missing cfxPlayerScore is reported shortly after start.
 armamentCost.requiredLibs = { "dcsCommon", "cfxZones" }
@@ -261,6 +261,139 @@ armamentCost.weaponCosts = {
     ["S_24B"]            = 0,    -- S-24B   240mm (large unguided)
     ["S_25OFM"]          = 0,   -- S-25OFM 340mm (very large)
     ["S_25L"]            = 0,   -- S-25L   340mm laser-guided
+
+    -- ── MATCHED TO THE CLOSEST PRICED WEAPON ─────────────────────────────────
+    -- Keys are the names DCS gives. The comment names the weapon the price comes from;
+    -- "?" marks a loose match. Gun ammunition has no price.
+    -- Air-to-air
+    ["AIM_54C_Mk60"]           = 30,   -- AIM-54C (Mk47)
+    ["R_530F_EM"]              = 10,   -- Super 530F
+    ["R_530F_IR"]              = 10,   -- Super 530F
+    ["AIM-9JULI"]              = 0,   -- AIM-9L
+    ["R_550_M1"]               = 0,   -- Magic 2
+    ["Igla_1E"]                = 0,   -- Mistral
+    ["OH58D_FIM_92"]           = 0,   -- Mistral
+    -- Air-to-ground missiles
+    ["AGM_65A"]                = 20,   -- AGM-65D
+    ["AGM_65B"]                = 20,   -- AGM-65D
+    ["RB75"]                   = 20,   -- AGM-65D
+    ["RB75T"]                  = 20,   -- AGM-65D
+    ["C_701IR"]                = 20,   -- AGM-65D
+    ["C_701T"]                 = 20,   -- AGM-65D
+    ["AGM_12A"]                = 20,   -- Kh-25MR ?
+    ["AGM_12B"]                = 20,   -- Kh-25MR ?
+    ["AGM_12C_ED"]             = 20,   -- Kh-25MR ?
+    ["Kh-66_Grom"]             = 20,   -- Kh-25MR ?
+    ["Rb 05A"]                 = 20,   -- Kh-25MR ?
+    -- Anti-ship missiles
+    ["AGM_84D"]                = 20,   -- Kh-35
+    ["C_802AK"]                = 20,   -- Kh-35
+    ["Rb 04E"]                 = 20,   -- Kh-35
+    ["Rb 15F"]                 = 20,   -- Kh-35
+    ["Sea_Eagle"]              = 20,   -- Kh-35
+    -- Cruise missiles
+    ["AGM_84H"]                = 20,   -- Kh-59M ?
+    ["CM-802AKG"]              = 20,   -- Kh-59M ?
+    -- Anti-radiation
+    ["LD-10"]                  = 55,   -- AGM-88 HARM ?
+    -- Glide bombs
+    ["BK90_MJ1"]               = 30,   -- AGM-154A JSOW
+    ["GB-6"]                   = 30,   -- AGM-154A JSOW
+    ["GB-6-SFW"]               = 30,   -- AGM-154A JSOW
+    ["GB-6-HE"]                = 55,   -- AGM-154C JSOW ?
+    -- Guided bombs
+    ["LS_6"]                   = 20,   -- GBU-38
+    ["LS_6_100"]               = 20,   -- GBU-38 ?
+    ["LS_6_500"]               = 25,   -- GBU-32
+    ["AGM_62_I"]               = 20,   -- AGM-65H ?
+    ["AGM_62"]                 = 20,   -- AGM-65H ?
+    ["GBU_8_B"]                = 20,   -- AGM-65H ?
+    ["KAB_500Kr"]              = 20,   -- AGM-65H ?
+    -- Guided rockets
+    ["AGR_20A"]                = 0,   -- S-25L ?
+    ["BRM-1_90MM"]             = 0,   -- S-25L ?
+    -- Cluster bombs
+    ["BKF_AO2_5RT"]            = 2,   -- KMGU-2, 12 for 8 blocks ?
+    ["BKF_PTAB2_5KO"]          = 2,   -- KMGU-2, 12 for 8 blocks ?
+    ["CBU_52B"]                = 0,   -- CBU-87
+    ["CBU_99"]                 = 0,   -- CBU-87
+    ["ROCKEYE"]                = 0,   -- CBU-87
+    ["BL_755"]                 = 0,   -- CBU-87
+    ["BLG66_BELOUGA"]          = 0,   -- CBU-87
+    ["BLG66"]                  = 0,   -- CBU-87
+    ["BLU-3B_OLD"]             = 0,   -- CBU-87
+    ["BLU-3_GROUP"]            = 0,   -- CBU-87
+    ["BLU-3B_GROUP"]           = 0,   -- CBU-87
+    ["BLU-4B_GROUP"]           = 0,   -- CBU-87
+    ["RBK_250"]                = 0,   -- CBU-87
+    ["RBK_250_275_AO_1SCH"]    = 0,   -- CBU-87
+    ["RBK_500U"]               = 0,   -- CBU-87
+    ["RBK_500AO"]              = 0,   -- CBU-87
+    ["RBK_500U_OAB_2_5RT"]     = 0,   -- CBU-87
+    -- Unguided bombs
+    ["BAP-100"]                = 0,   -- BLU-107 Durandal
+    ["BAP_100"]                = 0,   -- BLU-107 Durandal
+    ["BIN_200"]                = 0,   -- Mk 77
+    ["MK77mod0-WPN"]           = 0,   -- Mk 77
+    ["MK77mod1-WPN"]           = 0,   -- Mk 77
+    ["AN_M64"]                 = 0,   -- Mk 82
+    ["BAT-120"]                = 0,   -- Mk 82
+    ["BR_250"]                 = 0,   -- Mk 82
+    ["BR_500"]                 = 0,   -- Mk 82
+    ["HEBOMB"]                 = 0,   -- Mk 82
+    ["HEBOMBD"]                = 0,   -- Mk 82
+    ["M_117"]                  = 0,   -- Mk 82
+    ["Mk_81"]                  = 0,   -- Mk 82
+    ["MK-81SE"]                = 0,   -- Mk 82
+    ["SAMP250HD"]              = 0,   -- Mk 82
+    ["SAMP250LD"]              = 0,   -- Mk 82
+    ["SAMP400HD"]              = 0,   -- Mk 82
+    ["SAMP400LD"]              = 0,   -- Mk 82
+    ["Type_200A"]              = 0,   -- Mk 82
+    ["FAB_50"]                 = 0,   -- FAB-100
+    ["OFAB-100 Jupiter"]       = 0,   -- FAB-100
+    -- Nuclear bombs
+    ["RN-24"]                  = 55,   -- nothing similar; highest price used ?
+    ["RN-28"]                  = 55,   -- nothing similar; highest price used ?
+    -- Decoys
+    ["ADM_141A"]               = 0,   -- nothing similar ?
+    -- Training rounds
+    ["BDU_33"]                 = 0,   -- no warhead
+    ["BDU_50HD"]               = 0,   -- no warhead
+    ["BDU_50LD"]               = 0,   -- no warhead
+    ["BDU_50LGB"]              = 0,   -- no warhead
+    ["MK76"]                   = 0,   -- no warhead
+    ["CATM_65K"]               = 0,   -- no warhead
+    ["CATM_9M"]                = 0,   -- no warhead
+    ["TGM_65D"]                = 0,   -- no warhead
+    ["TGM_65G"]                = 0,   -- no warhead
+    ["TGM_65H"]                = 0,   -- no warhead
+    -- Flares
+    ["LUU_2B"]                 = 0,   -- Hydra 70 M257
+    ["LYSBOMB 11086"]          = 0,   -- Hydra 70 M257
+    ["LYSBOMB 11087"]          = 0,   -- Hydra 70 M257
+    ["LYSBOMB 11088"]          = 0,   -- Hydra 70 M257
+    ["LYSBOMB 11089"]          = 0,   -- Hydra 70 M257
+    ["SAB_100MN"]              = 0,   -- Hydra 70 M257
+    -- Rockets
+    ["ARAKM70BHE"]             = 0,   -- Hydra 70 M151
+    ["ARF8M3API"]              = 0,   -- Hydra 70 M151
+    ["ARF8M3HEI"]              = 0,   -- Hydra 70 M151
+    ["HVAR"]                   = 0,   -- Hydra 70 M151
+    ["HYDRA_70_M156"]          = 0,   -- Hydra 70 M151
+    ["HYDRA_70_MK1"]           = 0,   -- Hydra 70 M151
+    ["HYDRA_70_MK5"]           = 0,   -- Hydra 70 M151
+    ["HYDRA_70_MK61"]          = 0,   -- Hydra 70 M151
+    ["HYDRA_70_WTU1B"]         = 0,   -- Hydra 70 M151
+    ["FFAR M156 WP"]           = 0,   -- Hydra 70 M151
+    ["FFAR Mk1 HE"]            = 0,   -- Hydra 70 M151
+    ["SNEB_TYPE251_F1B"]       = 0,   -- Hydra 70 M151
+    ["SNEB_TYPE251_H1"]        = 0,   -- Hydra 70 M151
+    ["SNEB_TYPE253_F1B"]       = 0,   -- Hydra 70 M151
+    ["SNEB_TYPE256_F1B"]       = 0,   -- Hydra 70 M151
+    ["C_8OM"]                  = 0,   -- S-8KOM
+    ["C_8CM"]                  = 0,   -- S-8KOM
+    ["S-24A"]                  = 0,   -- S-24B
 }
 
 -- DCS often calls a weapon something else than the price list above. DCS name = name in the list.
