@@ -86,7 +86,7 @@ Changes that make the two sides equal:
 | Zone | Change |
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
-| `Nalchik`, `Mozdok` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
+| `Nalchik`, `Mozdok`, `FARP_KQ61` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
 | `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
 
 The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a JTAC and gets nothing.
