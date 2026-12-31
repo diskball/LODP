@@ -1,6 +1,6 @@
 --[[
 armamentCost.lua
-Version: 1.6.0
+Version: 1.7.0
 
 PURPOSE:
 Charges individual player score (cfxPlayerScore) per sortie when taking off from
@@ -48,7 +48,7 @@ DEPENDENCIES:
 --]]
 
 armamentCost = {}
-armamentCost.version      = "1.6.0"
+armamentCost.version      = "1.7.0"
 -- cfxPlayerScore is looked up when it is needed, not here, so this script may
 -- load before it. A missing cfxPlayerScore is reported shortly after start.
 armamentCost.requiredLibs = { "dcsCommon", "cfxZones" }
@@ -263,6 +263,50 @@ armamentCost.weaponCosts = {
     ["S_25L"]            = 0,   -- S-25L   340mm laser-guided
 }
 
+-- DCS often calls a weapon something else than the price list above. DCS name = name in the list.
+-- Differences in capitals, spaces, "-" and "_" don't matter and need no line here.
+armamentCost.dcsNames = {
+    ["AIM_7"]               = "AIM_7M",
+    ["AIM_120"]             = "AIM_120B",
+    ["AIM_9"]               = "AIM_9M",
+    ["GAR-8"]               = "AIM_9B",
+    ["HB-AIM-7E"]           = "AIM_7E",
+    ["HB-AIM-7E-2"]         = "AIM_7E2",
+    ["AGM_154"]             = "AGM_154C",
+    ["AGM_45A"]             = "AGM_45",
+    ["AT_6"]                = "Shturm_9M114",
+    ["HOT3_MBDA"]           = "HOT3",
+    ["GBU_32_V_2B"]         = "GBU_32",
+    ["GBU_54_V_1B"]         = "GBU_54",
+    ["X_25ML"]              = "Kh_25ML",
+    ["X_25MP"]              = "Kh_25MPU",
+    ["X_29L"]               = "Kh_29L",
+    ["X_29T"]               = "Kh_29T",
+    ["X_31P"]               = "Kh_31P",
+    ["X_58"]                = "Kh_58U",
+    ["X_59M"]               = "Kh_59M",
+    ["P_27P"]               = "R_27R",
+    ["P_27T"]               = "R_27T",
+    ["P_27PE"]              = "R_27ER",
+    ["P_27TE"]              = "R_27ET",
+    ["P_60"]                = "R_60M",
+    ["P_73"]                = "R_73",
+    ["P_77"]                = "R_77",
+    ["Matra Super 530D"]    = "Super_530D",
+    ["MMagicII"]            = "Magic_2",
+    ["R_550"]               = "R_550_Magic_2",
+    ["Durandal"]            = "BLU_107",
+    ["FAB_100M"]            = "FAB_100",
+    ["FAB-250-M62"]         = "FAB_250",
+    ["MK_82SNAKEYE"]        = "Mk_82SE",
+    ["C_5"]                 = "S_5KO",
+    ["C_8"]                 = "S_8KOM",
+    ["C_8OFP2"]             = "S_8OFP2",
+    ["C_13"]                = "S_13OF",
+    ["C_24"]                = "S_24B",
+    ["C_25"]                = "S_25OFM",
+}
+
 -- ─── STATE ────────────────────────────────────────────────────────────────────
 
 armamentCost.kickGeneration        = {}  -- { [playerName] = number }
@@ -316,6 +360,21 @@ local function findZoneForAirbase(airbaseName)
         end
     end
     return nil
+end
+
+local function simpleName(name) return (name:lower():gsub("[%s_%-]", "")) end
+
+-- [simplified name] = price, filled on first use
+local prices
+
+--- Price of a weapon by its DCS name without the "weapons.missiles." part, or nil if none is set.
+function armamentCost.priceOf(shortName)
+    if not prices then
+        prices = {}
+        for name, cost in pairs(armamentCost.weaponCosts) do prices[simpleName(name)] = cost end
+        for name, listed in pairs(armamentCost.dcsNames) do prices[simpleName(name)] = armamentCost.weaponCosts[listed] end
+    end
+    return prices[simpleName(shortName)]
 end
 
 -- ─── PUBLIC HELPERS ───────────────────────────────────────────────────────────
@@ -391,9 +450,9 @@ function armamentCost.calculateLoadoutCost(unit)
             -- DCS typeNames include a category prefix: "weapons.missiles.AGM_114K"
             -- Strip everything up to and including the last dot for table lookup.
             local shortName = typeName and (typeName:match("[^.]+$") or typeName) or nil
-            local inTable   = shortName and (armamentCost.weaponCosts[shortName] ~= nil)
-            local costEach  = (inTable and armamentCost.weaponCosts[shortName])
-                              or armamentCost.unknownWeaponCost
+            local price     = shortName and armamentCost.priceOf(shortName)
+            local inTable   = price ~= nil
+            local costEach  = price or armamentCost.unknownWeaponCost
 
             if inTable and costEach > 0 then
                 local lineTotal = costEach * count

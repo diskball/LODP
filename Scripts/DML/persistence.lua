@@ -13,6 +13,21 @@ persistence.requiredLibs = {
 	"dcsCommon", 
 	"cfxZones",  
 }
+
+-- Everyone sees these messages, so leave out the path to Saved Games, which holds the
+-- Windows user name. The log keeps the full text.
+function persistence.say(text, seconds)
+	local full = text
+	for _, root in ipairs({ persistence.root or "", lfs and lfs.writedir and lfs.writedir() or "" }) do
+		root = root:gsub("[\\/]+$", "")
+		if root ~= "" then
+			local pattern = root:gsub("%p", "%%%0") .. "[\\/]*"
+			text = text:gsub(pattern, "")
+		end
+	end
+	if text ~= full then env.info(full) end
+	trigger.action.outText(text, seconds)
+end
 --[[--
 	Version History 
 	2.0.0 - dml zones, OOP
@@ -49,7 +64,7 @@ function persistence.registerModule(name, callbacks)
 	-- and must be the one given when you retrieve it later
 	persistence.callbacks[name] = callbacks
 	if persistence.verbose then 
-		trigger.action.outText("+++persistence: module <" .. name .. "> registered itself", 30)
+		persistence.say("+++persistence: module <" .. name .. "> registered itself", 30)
 	end
 end
 
@@ -102,7 +117,7 @@ end
 
 function persistence.getSavedDataForModule(name, sharedDataName)
 --	if persistence.verbose then 
---		trigger.action.outText("+++persistence: enter load for <" .. name .. ">", 30)
+--		persistence.say("+++persistence: enter load for <" .. name .. ">", 30)
 --	end 
 	if not persistence.active then return nil end 
 	if not persistence.hasData then return nil end 
@@ -110,7 +125,7 @@ function persistence.getSavedDataForModule(name, sharedDataName)
 	if not sharedDataName then sharedDataName = nil end 
 	
 	if persistence.filter(name) then 
-		trigger.action.outText("FILTERED persistence for <" .. name .. ">", 30)
+		persistence.say("FILTERED persistence for <" .. name .. ">", 30)
 		return nil 
 	end 
 	if sharedDataName then 
@@ -118,26 +133,26 @@ function persistence.getSavedDataForModule(name, sharedDataName)
 		-- common if we find nothing
 		local shFile =  persistence.sharedDir .. sharedDataName .. ".txt"
 		if persistence.verbose then 
-			trigger.action.outText("persistence: will try to load shared data from <" .. shFile .. ">", 30)
+			persistence.say("persistence: will try to load shared data from <" .. shFile .. ">", 30)
 		end 
 		local theData = persistence.loadTable(shFile, true)
 		if theData then 
 			if theData[name] then 
-				trigger.action.outText("+++persistence: returning SHARED for <" .. name .. ">", 30)
+				persistence.say("+++persistence: returning SHARED for <" .. name .. ">", 30)
 				return theData[name]
 			end 
 			if persistence.verbose then 
-				trigger.action.outText("persistence: shared data file <" .. sharedDataName .. "> exists but currently holds no data for <" .. name .. ">, reverting to main", 30)
+				persistence.say("persistence: shared data file <" .. sharedDataName .. "> exists but currently holds no data for <" .. name .. ">, reverting to main", 30)
 			end 
 		else 
 			if persistence.verbose then 
-				trigger.action.outText("persistence: shared data file <" .. sharedDataName
+				persistence.say("persistence: shared data file <" .. sharedDataName
 				.. "> does not yet exist, reverting to main", 30)
 			end 
 		end
 	end
 	if persistence.verbose then 
-		trigger.action.outText("+++persistence: returning data (" .. persistence.count(persistence.missionData[name]) .. " records) for <" .. name .. ">", 30)
+		persistence.say("+++persistence: returning data (" .. persistence.count(persistence.missionData[name]) .. " records) for <" .. name .. ">", 30)
 	end
 	return persistence.missionData[name] -- simply get the modules data block
 end
@@ -155,7 +170,7 @@ function persistence.hasFile(path) --check if file exists at path
 	end 
 	
 	if persistence.verbose then 
-		trigger.action.outText("isFile: attributes not found for <" .. path .. ">", 30)
+		persistence.say("isFile: attributes not found for <" .. path .. ">", 30)
 	end 
 	
 	return false, "<err>"
@@ -175,7 +190,7 @@ end
 function persistence.saveText(theString, fileName, shared, append)
 	if not persistence.active then return false end 
 	if not fileName then 
-		trigger.action.outText("+++persistence: saveText without fileName", 30)
+		persistence.say("+++persistence: saveText without fileName", 30)
 		return false 
 	end 
 	if not shared then shared = false end 
@@ -184,7 +199,7 @@ function persistence.saveText(theString, fileName, shared, append)
 	local path = persistence.missionDir .. fileName
 	if shared then 
 		-- we would now change the path
-		trigger.action.outText("+++persistence: NYI: shared", 30)
+		persistence.say("+++persistence: NYI: shared", 30)
 		return false 
 	end
 
@@ -195,7 +210,7 @@ function persistence.saveText(theString, fileName, shared, append)
 		theFile = io.open(path, "w")
 	end
 	if not theFile then 
-		trigger.action.outText("+++persistence: saveText - unable to open " .. path, 30)
+		persistence.say("+++persistence: saveText - unable to open " .. path, 30)
 		return false 
 	end
 	theFile:write(theString)
@@ -250,7 +265,7 @@ function persistence.loadText(fileName, hasPath) -- load file as text
 		path = persistence.missionDir .. fileName
 	end 
 	if persistence.verbose then 
-		trigger.action.outText("persistence: will load text file <" .. path .. ">", 30)
+		persistence.say("persistence: will load text file <" .. path .. ">", 30)
 	end 
 	local theFile = io.open(path, "r") 
 	if not theFile then return nil end
@@ -289,9 +304,9 @@ function persistence.initFlagsFromData(theFlags)
 		flagCount = flagCount + 1
 	end 
 	if persistence.verbose and flagCount > 0 then 
-		trigger.action.outText("+++persistence: loaded " .. flagCount .. " flags from storage:\n" .. flagLog .. "", 30)
+		persistence.say("+++persistence: loaded " .. flagCount .. " flags from storage:\n" .. flagLog .. "", 30)
 	elseif persistence.verbose then
-		trigger.action.outText("+++persistence: no flags loaded, commencing mission data load", 30)
+		persistence.say("+++persistence: no flags loaded, commencing mission data load", 30)
 	end	
 	
 end
@@ -308,7 +323,7 @@ function persistence.missionStartDataLoad()
 	
 	if not theData then 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: no saved data, fresh start.", 30)
+			persistence.say("+++persistence: no saved data, fresh start.", 30)
 		end
 		persistence.freshStart()
 		return 
@@ -318,7 +333,7 @@ function persistence.missionStartDataLoad()
 		persistence.startedFresh = true -- for modules that keep their own files
 		env.info("persistence: the last mission asked for a fresh start, ignoring its save")
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: detected fresh start.", 30)
+			persistence.say("+++persistence: detected fresh start.", 30)
 		end
 		persistence.freshStart()
 		return 
@@ -334,7 +349,7 @@ function persistence.missionStartDataLoad()
 				local curvid = persistence.versionID
 				if not curvid then curvid = "<NIL>" end 
 				if not vid then vid = "<NIL>" end 
-				trigger.action.outText("+++persistence: version mismatch\n(saved = <" .. vid .. "> vs current = <" .. curvid .. ">) - fresh start.", 30)
+				persistence.say("+++persistence: version mismatch\n(saved = <" .. vid .. "> vs current = <" .. curvid .. ">) - fresh start.", 30)
 			end
 			return 
 		end
@@ -356,7 +371,7 @@ function persistence.missionStartDataLoad()
 	-- after persistence and load their own data 
 	-- when they detect that there is data to load 
 
-	trigger.action.outText("+++persistence: successfully read mission save data", 30)
+	persistence.say("+++persistence: successfully read mission save data", 30)
 
 end
 
@@ -403,7 +418,7 @@ function persistence.collectFlagData()
 end
 
 function persistence.saveSharedData()
-	trigger.action.outText("WARNING: Persistence's saveSharedData invoked!", 30)
+	persistence.say("WARNING: Persistence's saveSharedData invoked!", 30)
 end
 
 function persistence.saveMissionData()
@@ -436,7 +451,7 @@ function persistence.saveMissionData()
 			end -- !NO ELSE! WE ALSO STORE IN MAIN DATA FOR REDUNDANCY
 			myData[moduleName] = moduleData
 			if persistence.verbose then 
-				trigger.action.outText("+++persistence: gathered data from <" .. moduleName .. ">", 30)
+				persistence.say("+++persistence: gathered data from <" .. moduleName .. ">", 30)
 			end
 			net.log("persistence: got data for module: " .. moduleName)
 			--persistence.logTable(moduleName, moduleData)
@@ -445,7 +460,7 @@ function persistence.saveMissionData()
 			--net.log("persistence: json conversion success!")
 		else 
 			if persistence.verbose then 
-				trigger.action.outText("+++persistence: NO DATA gathered data from <" .. moduleName .. ">, module returned NIL", 30)
+				persistence.say("+++persistence: NO DATA gathered data from <" .. moduleName .. ">, module returned NIL", 30)
 			end
 		end 
 		net.log("persistence: completed save for module " .. moduleName)
@@ -487,20 +502,20 @@ function persistence.doSaveMission()
 	net.log("persistence: start doSaveMission")
 	-- main save entry, also from API 
 	if persistence.verbose then 
-		trigger.action.outText("+++persistence: starting save", 30)
+		persistence.say("+++persistence: starting save", 30)
 	end
 	
 	if persistence.active then 
 		persistence.saveMissionData()
 	else 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: not actice. skipping save", 30)
+			persistence.say("+++persistence: not actice. skipping save", 30)
 		end
 		return 
 	end 
 	
 	if persistence.saveNotification then 
-		trigger.action.outText("+++persistence: mission saved to\n" .. persistence.missionDir .. persistence.saveFileName, 30)
+		persistence.say("+++persistence: mission saved to\n" .. persistence.missionDir .. persistence.saveFileName, 30)
 	end
 	net.log("persistence: DONE doSaveMission")
 end
@@ -508,7 +523,7 @@ end
 function persistence.noteCleanRestart()
 	persistence.freshMaker = true 
 	persistence.doSaveMission()
-	trigger.action.outText("\n\nYou can re-start the mission for a fresh start.\n\n",30)
+	persistence.say("\n\nYou can re-start the mission for a fresh start.\n\n",30)
 	
 end
 
@@ -542,7 +557,7 @@ end
 
 function persistence.readConfigZone()
 	if not _G["lfs"] then 
-		trigger.action.outText("+++persistence: DCS currently not 'desanitized'. Persistence disabled", 30)
+		persistence.say("+++persistence: DCS currently not 'desanitized'. Persistence disabled", 30)
 		return 
 	end
 	
@@ -563,12 +578,12 @@ function persistence.readConfigZone()
 			persistence.root = persistence.root .. "\\"
 		end
 		if theZone.verbose then 
-			trigger.action.outText("+++persistence: setting root to <" .. persistence.root .. ">", 30)
+			persistence.say("+++persistence: setting root to <" .. persistence.root .. ">", 30)
 		end
 	else 
 		persistence.root = lfs.writedir() -- safe defaulting
 		if theZone.verbose then 
-			trigger.action.outText("+++persistence: defaulting root to <" .. persistence.root .. ">", 30)
+			persistence.say("+++persistence: defaulting root to <" .. persistence.root .. ">", 30)
 		end
 	end
 	
@@ -589,7 +604,7 @@ function persistence.readConfigZone()
 	end
 	
 	if persistence.saveDir == "" and persistence.verbose then 
-		trigger.action.outText("*** WARNING: persistence is set to write to main mission directory!", 30)
+		persistence.say("*** WARNING: persistence is set to write to main mission directory!", 30)
 	end
 	
 	if theZone:hasProperty("saveFileName") then 
@@ -622,7 +637,7 @@ function persistence.readConfigZone()
 	persistence.validFor = theZone:getNumberFromZoneProperty("validFor", 60) -- GC after ... seconds. Scripts that load later than this get no saved data 
 	
 	if persistence.verbose then 
-		trigger.action.outText("+++persistence: read config", 30)
+		persistence.say("+++persistence: read config", 30)
 	end 
 	
 end
@@ -632,7 +647,7 @@ function persistence.GC()
 	if persistence.missionData then 
 		persistence.missionData = nil 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: relinquished loaded data.", 30)
+			persistence.say("+++persistence: relinquished loaded data.", 30)
 		end 
 	end
 	persistence.hasData = false 
@@ -654,7 +669,7 @@ end
 function persistence.start()
 	-- lib check 
 	if not dcsCommon.libCheck then 
-		trigger.action.outText("persistence requires dcsCommon", 30)
+		persistence.say("persistence requires dcsCommon", 30)
 		return false 
 	end 
 	if not dcsCommon.libCheck("persistence", persistence.requiredLibs) then
@@ -669,13 +684,13 @@ function persistence.start()
 	persistence.active = false 
 	if (not _G["lfs"]) or (not lfs) then 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence requires 'lfs'", 30)
+			persistence.say("+++persistence requires 'lfs'", 30)
 		end
 		return false
 	end
 	if not _G["io"] then 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence requires 'io'", 30)
+			persistence.say("+++persistence requires 'io'", 30)
 		end
 		return false
 	end
@@ -693,11 +708,11 @@ function persistence.start()
 	if not ok then persistence.whyNot = tostring(mkErr) end 
 	if persistence.isDir(mainDir) then 
 		if persistence.verbose then 
-			trigger.action.outText("persistence: main dir is <" .. mainDir .. ">", 30)
+			persistence.say("persistence: main dir is <" .. mainDir .. ">", 30)
 		end
 	else 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: Main directory <" .. mainDir .. "> not found or not a directory", 30)
+			persistence.say("+++persistence: Main directory <" .. mainDir .. "> not found or not a directory", 30)
 		end 
 		return false 
 	end	
@@ -713,27 +728,27 @@ function persistence.start()
 	if success and mode == "directory" then 
 		-- has been allocated, and is dir
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: saving mission data to <" .. missionDir .. ">", 30)
+			persistence.say("+++persistence: saving mission data to <" .. missionDir .. ">", 30)
 		end
 	elseif success then 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: <" .. missionDir .. "> is not a directory", 30)
+			persistence.say("+++persistence: <" .. missionDir .. "> is not a directory", 30)
 		end
 		return false 
 	else 
 		-- does not exist, try to allocate it
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: will now create <" .. missionDir .. ">", 30)
+			persistence.say("+++persistence: will now create <" .. missionDir .. ">", 30)
 		end		
 		local ok, mkErr = lfs.mkdir(missionDir)
 		if not ok then 
 			if persistence.verbose then 
-				trigger.action.outText("+++persistence: unable to create <" .. missionDir .. ">: <" .. mkErr .. ">", 30)
+				persistence.say("+++persistence: unable to create <" .. missionDir .. ">: <" .. mkErr .. ">", 30)
 			end
 			return false
 		end
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: created <" .. missionDir .. "> successfully, will save mission data here", 30)
+			persistence.say("+++persistence: created <" .. missionDir .. "> successfully, will save mission data here", 30)
 		end 
 	end
 
@@ -742,27 +757,27 @@ function persistence.start()
 	if success and mode == "directory" then 
 		-- has been allocated, and is dir
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: saving SHARED data to <" .. sharedDir .. ">", 30)
+			persistence.say("+++persistence: saving SHARED data to <" .. sharedDir .. ">", 30)
 		end
 	elseif success then 
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: <" .. sharedDir .. "> is not a directory", 30)
+			persistence.say("+++persistence: <" .. sharedDir .. "> is not a directory", 30)
 		end
 		return false 
 	else 
 		-- does not exist, try to allocate it
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: will now create <" .. sharedDir .. ">", 30)
+			persistence.say("+++persistence: will now create <" .. sharedDir .. ">", 30)
 		end		
 		local ok, mkErr = lfs.mkdir(sharedDir)
 		if not ok then 
 			if persistence.verbose then 
-				trigger.action.outText("+++persistence: unable to create <" .. sharedDir .. ">: <" .. mkErr .. ">", 30)
+				persistence.say("+++persistence: unable to create <" .. sharedDir .. ">: <" .. mkErr .. ">", 30)
 			end
 			return false
 		end
 		if persistence.verbose then 
-			trigger.action.outText("+++persistence: created <" .. sharedDir .. "> successfully, will save SHARED data here", 30)
+			persistence.say("+++persistence: created <" .. sharedDir .. "> successfully, will save SHARED data here", 30)
 		end 
 	end
 	
@@ -782,18 +797,18 @@ function persistence.start()
 	end
 
 	if persistence.verbose then 
-		trigger.action.outText("+++persistence is active", 30)
+		persistence.say("+++persistence is active", 30)
 	end	
 	
 	-- we now see if we can and need load data 
---	if persistence.verbose then trigger.action.outText("before data load: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end	
+--	if persistence.verbose then persistence.say("before data load: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end	
 	persistence.missionStartDataLoad()
---	if persistence.verbose then trigger.action.outText("after data load: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end
+--	if persistence.verbose then persistence.say("after data load: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end
 	timer.scheduleFunction(persistence.GC, nil, timer.getTime() + persistence.validFor) -- destroy loaded data after this interval 
 	-- and start updating 
---	if persistence.verbose then trigger.action.outText("before first update: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end 
+--	if persistence.verbose then persistence.say("before first update: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end 
 	persistence.update()
---	if persistence.verbose then trigger.action.outText("after first update: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end
+--	if persistence.verbose then persistence.say("after first update: Persistence.hasData = " .. dcsCommon.bool2Text(persistence.hasData),30 ) end
 	return persistence.active 
 end
 
@@ -802,11 +817,11 @@ end
 --
 
 if not persistence.start() then 
-	trigger.action.outText("+++persistence: WARNING - NOTHING WILL BE SAVED. " 
+	persistence.say("+++persistence: WARNING - NOTHING WILL BE SAVED. " 
 		.. (persistence.whyNot or "Are lfs and io available, and is the save folder writable?"), 60)
 	-- we do NOT remove the methods so we don't crash 
 else
-	trigger.action.outText("+++persistence: saves are in " .. persistence.mainDir, 30)
+	persistence.say("+++persistence: saves are in " .. persistence.mainDir, 30)
 	-- bank and cfxOwnedZones only sign up if persistence is already there.
 	-- If they loaded first, sign them up now and give them their data.
 	for name, module in pairs({bank = bank, cfxOwnedZones = cfxOwnedZones}) do 

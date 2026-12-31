@@ -164,6 +164,26 @@ function cfxOwnedZones.startFreshNextTime()
 	trigger.action.outText("The next mission starts with a fresh map.", 60)
 end
 
+-- Tells everyone how long is left before side wins, unless the countdown was stopped
+function cfxOwnedZones.remindVictory(side, timerName, left)
+	local id = cfxOwnedZones[timerName]
+	timer.scheduleFunction(function()
+		if cfxOwnedZones[timerName] ~= id then return end
+		trigger.action.outText("*** " .. cfxOwnedZones.side2name(side) .. " wins in " .. math.floor(left / 60) .. ":"
+			.. string.format("%02d", left % 60) .. " unless " .. cfxOwnedZones.side2name(3 - side) .. " takes back a "
+			.. cfxOwnedZones.baseWord .. "! ***", 15)
+	end, {}, timer.getTime() + cfxOwnedZones.victoryCountdown - left)
+end
+
+function cfxOwnedZones.startCountdown(side)
+	local timerName = side == 2 and "blueVictoryTimer" or "redVictoryTimer"
+	local check = side == 2 and cfxOwnedZones.checkBlueVictory or cfxOwnedZones.checkRedVictory
+	cfxOwnedZones[timerName] = timer.scheduleFunction(check, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+	for _, left in ipairs({ 180, 60, 30 }) do
+		if left < cfxOwnedZones.victoryCountdown then cfxOwnedZones.remindVictory(side, timerName, left) end
+	end
+end
+
 function cfxOwnedZones.checkBlueVictory()
 	-- Called after victory countdown expires
 	if cfxOwnedZones.sideOwnsMOBs(2) and campaign and campaign.active then
@@ -854,7 +874,7 @@ function cfxOwnedZones.update()
 			trigger.action.outSound(cfxOwnedZones.allCapturedSound)
 
 			-- Start victory countdown timer
-			cfxOwnedZones.blueVictoryTimer = timer.scheduleFunction(cfxOwnedZones.checkBlueVictory, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+			cfxOwnedZones.startCountdown(2)
 
 			-- Also trigger flag if configured
 			if cfxOwnedZones.allBlue then
@@ -888,7 +908,7 @@ function cfxOwnedZones.update()
 			trigger.action.outSound(cfxOwnedZones.allCapturedSound)
 
 			-- Start victory countdown timer
-			cfxOwnedZones.redVictoryTimer = timer.scheduleFunction(cfxOwnedZones.checkRedVictory, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+			cfxOwnedZones.startCountdown(1)
 
 			-- Also trigger flag if configured
 			if cfxOwnedZones.allRed then
@@ -1267,11 +1287,11 @@ function cfxOwnedZones.readConfigZone(theZone)
 	cfxOwnedZones.numKeep = theZone:getNumberFromZoneProperty("numKeep", 1) -- minimum units needed to keep an already-owned zone
 	cfxOwnedZones.fastEval = theZone:getBoolFromZoneProperty("fastEval", true)
 	cfxOwnedZones.easyContest = theZone:getBoolFromZoneProperty("easyContest", false)
-	-- winSound, loseSound 
-	cfxOwnedZones.winSound = theZone:getStringFromZoneProperty("winSound", "Quest Snare 3.wav")
-	cfxOwnedZones.loseSound = theZone:getStringFromZoneProperty("loseSound", "Death BRASS.wav")
-	cfxOwnedZones.allCapturedSound = theZone:getStringFromZoneProperty("allCapturedSound", "Quest Snare 3.wav")
-	cfxOwnedZones.victorySound = theZone:getStringFromZoneProperty("victorySound", "Quest Snare 3.wav")
+	-- winSound, loseSound: files that are in the mission 
+	cfxOwnedZones.winSound = theZone:getStringFromZoneProperty("winSound", "Radio squelch.ogg")
+	cfxOwnedZones.loseSound = theZone:getStringFromZoneProperty("loseSound", "warning.ogg")
+	cfxOwnedZones.allCapturedSound = theZone:getStringFromZoneProperty("allCapturedSound", "warning.ogg")
+	cfxOwnedZones.victorySound = theZone:getStringFromZoneProperty("victorySound", "Fight Is On.ogg")
 	
 	-- Victory countdown configuration (in seconds)
 	cfxOwnedZones.victoryCountdown = theZone:getNumberFromZoneProperty("victoryCountdown", 300) -- default 5 minutes (300 seconds)
@@ -1431,7 +1451,7 @@ end
 	- Simplified update() logic for clearer state transitions
 	- Added announcement when one coalition captures ALL zones
 	- Added reset mechanism to allow re-announcing if zones are lost and recaptured
-	- Added allCapturedSound configuration option (default: "Quest Snare 3.wav")
+	- Added allCapturedSound configuration option (default: "warning.ogg")
 	- Removed debug message showing individual zone ownership changes
 	- Added comprehensive zone status display showing zone names and their owners
 	- Zone status summary displays whenever any zone changes ownership
@@ -1460,8 +1480,8 @@ end
 	
 	CONFIGURATION OPTIONS (in ownedZonesConfig zone):
 	- victoryCountdown = number of seconds before victory (default: 300)
-	- victorySound = sound file to play on victory (default: "Quest Snare 3.wav")
-	- allCapturedSound = sound when all zones captured (default: "Quest Snare 3.wav")
+	- victorySound = sound file to play on victory (default: "Fight Is On.ogg")
+	- allCapturedSound = sound when all zones captured (default: "warning.ogg")
 	- fastEval = true for performance, false for accuracy (default: true)
 	- numCap = minimum units needed to capture a zone (default: 3 to prevent accidental captures)
 	- numKeep = minimum units needed to keep a zone you already own (default: 1)
