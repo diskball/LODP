@@ -20,6 +20,11 @@ Place it anywhere, with these properties:
 | `forward3Blue` | `Sochi-Adler` |
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
+| `sundays3` | `2` |
+
+`sundays3` is the deadline for map 3. Holding every base for 5 minutes wins at any time. If nobody has done that by the end of Sunday 2, the side with more bases wins the map. In a tie, the side with the longer total time holding bases wins (counted while both sides have players), and then a coin toss. Maps 2 and 4 have no deadline unless you add `sundays2` or `sundays4`; `0` turns one off.
+
+**At the end of each Sunday, choose F10 > End this Sunday > Yes.** Only that counts a Sunday, so restarts don't. It takes effect after 60 seconds, and Cancel in the same menu stops it. A Sunday that didn't decide the map can still be taken back there until the mission stops. Every player sees the menu.
 
 Optional: `homeRadius` is how close to its own home zones a CTLD unit must stand to survive a map change (default 10000 metres). `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
@@ -148,6 +153,7 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 3. Do the supply trucks stand clear of the pads, and do they rearm and refuel helicopters?
 4. Do surrendering troops disappear, and does the base then change hands?
 5. Do both sides see the border and front line on the F10 map, and does the front line move after a capture?
+6. Does a cargo crate take its weapons from one base and add them to the next, and does it disappear after that?
+7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).
-6. Does a cargo crate take its weapons from one base and add them to the next, and does it disappear after that?

@@ -552,6 +552,52 @@ test("Zone Status Report lists both sides and agrees with Campaign Status", func
         for owner = 0, 3 do for _, name in ipairs(lists[owner]) do has(top, name, "bases") end end
     end
 end)
+local DEADLINE = { startMap = 3, sundays3 = 2, forward2Red = "East3", forward3Blue = "West2", forward3Red = "West4", forward4Blue = "East3" }
+local function end_sunday() campaign.endSunday(); M.run(61) end
+test("the side with more bases wins at the end of Sunday 2, and restarts don't count as Sundays", function()
+    start_campaign(DEADLINE)
+    local text = said_by(campaign.showStatus)
+    has(text, "map 3 of 5, Sunday 1 of 2", "Sunday"); has(text, "by the end of Sunday 2, the side with more bases wins the map.", "rule")
+    end_sunday(); eq(campaign.over, false, "won on Sunday 1"); eq(M.said("Sunday 1 of 2 is over. Blue holds 2 bases, Red 1."), true, "message")
+    has(said_by(campaign.showStatus), "Sunday 1 of 2 (over)", "Sunday"); end_sunday(); eq(campaign.sundays, 1, "ended twice in one mission")
+    for _ = 1, 3 do start_campaign(DEADLINE); eq(campaign.sundayName(), "Sunday 2 of 2", "after a restart"); persistence.doSaveMission() end
+    end_sunday(); eq(campaign.over, true, "won"); eq(campaign.nextMap, 4, "next map")
+    text = said_by(campaign.showStatus); has(text, "BLUEFORCE WINS MAP 3", "result"); has(text, "Blue holds 2 bases, Red 1.", "reason")
+    start_campaign(DEADLINE); eq(campaign.map, 4, "map"); eq(campaign.sundays, 0, "Sundays on the new map"); eq(campaign.heldTime[2], 0, "time")
+    eq(said_by(campaign.showStatus):find("Sunday", 1, true), nil, "Sunday on a map without a deadline")
+end)
+test("ending a Sunday can be cancelled, and taken back unless it decided the map", function()
+    start_campaign(DEADLINE)
+    campaign.endSunday(); M.run(50); campaign.cancelSunday(); M.run(100); eq(campaign.sundays, 0, "cancelled")
+    end_sunday(); eq(campaign.sundays, 1, "ended"); campaign.cancelSunday(); eq(campaign.sundays, 0, "taken back")
+    start_campaign(DEADLINE); eq(campaign.sundays, 0, "after a restart")
+    end_sunday(); start_campaign(DEADLINE); end_sunday(); campaign.cancelSunday(); eq(campaign.over, true, "still won")
+end)
+test("a tie goes to the side that held bases longer, counted while both sides have players", function()
+    start_campaign(DEADLINE)
+    conquer(1, "West3"); M.run(100); eq(campaign.heldTime[1], 0, "time without players")
+    M.addGroup({ name = "r", side = 1, x = 0, z = 900000, player = "R", category = 0 }); M.run(100); eq(campaign.heldTime[1], 0, "time with one side only")
+    local pilot = M.addGroup({ name = "b", side = 2, x = 0, z = 910000, player = "B", category = 0 }); M.run(100)
+    eq(campaign.heldTime[1], 200, "Red, 2 bases for 100 s"); eq(campaign.heldTime[2], 100, "Blue, 1 base for 100 s"); pilot:destroy()
+    persistence.doSaveMission(); start_campaign(DEADLINE); eq(campaign.heldTime[1], 200, "Red after a restart")
+    campaign.sundays = 1
+    cfxOwnedZones.getOwnedZoneByName("FARP_3").owner = 0 -- one base each
+    cfxOwnedZones.frozen = true; end_sunday()
+    eq(campaign.nextMap, 2, "next map"); has(campaign.result, "Tie-break", "reason")
+end)
+test("a full tie is settled by a coin toss", function()
+    start_campaign(DEADLINE); campaign.sundays = 1
+    cfxOwnedZones.getOwnedZoneByName("FARP_3").owner = 0; cfxOwnedZones.frozen = true; end_sunday()
+    eq(campaign.over, true, "won"); has(campaign.result, "coin toss", "reason")
+end)
+test("holding every base for 5 minutes still wins before the deadline", function()
+    start_campaign(DEADLINE); win(1)
+    eq(campaign.nextMap, 2, "won by holding everything"); eq(campaign.result:find("is over", 1, true), nil, "reason")
+end)
+test("a win at the deadline stops the reminders of a running countdown", function()
+    start_campaign(DEADLINE); campaign.sundays = 1; conquer(2); M.run(100); end_sunday()
+    eq(campaign.over, true, "won"); M.run(300); eq(M.said("BLUEFORCE wins in 1:00"), false, "reminder")
+end)
 test("the countdown reminds everyone at 3:00, 1:00 and 0:30", function()
     start_campaign(); conquer(2); M.run(2)
     local at = {}
