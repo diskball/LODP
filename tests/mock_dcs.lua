@@ -90,7 +90,7 @@ function U:getPosition() return { p = self:getPoint(), x = { x = 1, y = 0, z = 0
 function U:getVelocity() return { x = 0, y = 0, z = 0 } end
 function U:inAir() return false end
 function U:getTypeName() return self.typeName end
-function U:getDesc() return { typeName = self.typeName, category = self.category, attributes = {} } end
+function U:getDesc() return { typeName = self.typeName, category = self.category, attributes = self.attributes or {} } end
 function U:getGroup() return self.group end
 function U:getCoalition() return self.group.side end
 function U:getPlayerName() return self.player end
@@ -148,7 +148,8 @@ local function groupByName(n) local g = groups[n]; if g and g:isExist() then ret
 Group.getByName = groupByName
 Group.isExist = function(g) return g ~= nil and g:getSize() > 0 end
 StaticObject = { getByName = function() end, Category = enum() }
-Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end }, { Category = enum() }, {}, enum(), {}
+Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end,
+    getCategory = function(o) return o.objCategory or 1 end }, { Category = enum() }, {}, enum(), {}
 AI = setmetatable({}, { __index = function(t, k) local e = enum(); rawset(t, k, e); return e end })
 
 -- ---- engine tables ----------------------------------------------------------
@@ -170,7 +171,8 @@ coalition = {
     getStaticObjects = function() return {} end,
 }
 world = {
-    event = { S_EVENT_TAKEOFF = 3, S_EVENT_LAND = 4, S_EVENT_CRASH = 5, S_EVENT_EJECTION = 6, S_EVENT_DEAD = 8,
+    event = { S_EVENT_SHOT = 1, S_EVENT_HIT = 2, S_EVENT_SHOOTING_START = 23, S_EVENT_SHOOTING_END = 24, S_EVENT_KILL = 28,
+              S_EVENT_UNIT_LOST = 30, S_EVENT_MISSION_END = 12, S_EVENT_TAKEOFF = 3, S_EVENT_LAND = 4, S_EVENT_CRASH = 5, S_EVENT_EJECTION = 6, S_EVENT_DEAD = 8,
               S_EVENT_PILOT_DEAD = 9, S_EVENT_BIRTH = 15, S_EVENT_PLAYER_ENTER_UNIT = 20, S_EVENT_PLAYER_LEAVE_UNIT = 21 },
     addEventHandler = function(h) M.handlers[#M.handlers + 1] = h end,
     getAirbases = function() return airbases end, searchObjects = function() end, VolumeType = enum(),
@@ -178,6 +180,20 @@ world = {
 }
 function M.event(id, unit, place)
     for _, h in ipairs(M.handlers) do h:onEvent({ id = world.event[id], initiator = unit, place = place, time = M.now }) end
+end
+--- extra: target, weapon and weapon_name of a shot, hit or kill
+function M.combat(id, unit, extra)
+    local e = { id = world.event[id], initiator = unit, time = M.now }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    for _, h in ipairs(M.handlers) do h:onEvent(e) end
+end
+--- A weapon object. gone = true is one DCS has already removed: every call fails.
+function M.weapon(typeName, desc, target, gone)
+    local w = {}
+    local function get(v) return function() if gone then error("Object doesn't exist") end; return v end end
+    w.getTypeName, w.getDesc, w.getTarget, w.isExist = get(typeName), get(desc), get(target), function() return not gone end
+    w.getName, w.objCategory = get("1"), 2
+    return w
 end
 land = { getHeight = function() return 0 end, getSurfaceType = function() return 1 end,
          SurfaceType = { LAND = 1, SHALLOW_WATER = 2, WATER = 3, ROAD = 4, RUNWAY = 5 } }
@@ -224,6 +240,11 @@ M.content = {} -- [path] = text
 function M.useFakeFiles()
     io.open = function(p, mode)
         p = clean(p)
+        if mode and mode:find("a") then
+            if not M.dirs[parent(p)] then return nil, p .. ": No such file or directory" end
+            M.files[p] = M.files[p] or 1
+            return { write = function(_, text) M.content[p] = (M.content[p] or "") .. text end, close = function() end }
+        end
         if mode and mode:find("w") then
             if not M.dirs[parent(p)] then return nil, p .. ": No such file or directory" end
             M.files[p] = (M.files[p] or 0) + 1

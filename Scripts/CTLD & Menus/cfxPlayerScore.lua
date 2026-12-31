@@ -1,5 +1,5 @@
 cfxPlayerScore = {}
-cfxPlayerScore.version = "5.3.0"
+cfxPlayerScore.version = "5.4.0"
 cfxPlayerScore.name = "cfxPlayerScore" -- compatibility with flag bangers
 cfxPlayerScore.firstSave = true -- to force overwrite 
 --[[-- VERSION HISTORY
@@ -24,6 +24,7 @@ cfxPlayerScore.firstSave = true -- to force overwrite
     5.3.0 - callbacks 
           - updateScoreForPlayer() supports reason and data 
           - invokeCB when scoring 
+    5.4.0 - points can depend on the weapon, through killLog
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
           to faction now, reverse invocation direction with PlayerScore
@@ -730,10 +731,16 @@ function cfxPlayerScore.killDetected(theEvent)
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter kill detected", 30)     end 
     local killer = theEvent.initiator
     local victim = theEvent.target
-    cfxPlayerScore.processKill(killer, victim) 
+    cfxPlayerScore.processKill(killer, victim, theEvent) 
 end
 
-function cfxPlayerScore.processKill(killer, victim)
+-- killLog works out the weapon and can change the points for it 
+function cfxPlayerScore.weaponScore(killer, victim, score, theEvent)
+    if killLog and killLog.weaponScore then return killLog.weaponScore(killer, victim, score, theEvent) end 
+    return score 
+end
+
+function cfxPlayerScore.processKill(killer, victim, theEvent)
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter process kill", 30) end 
     local killerName = killer:getPlayerName()
     if not killerName then killerName = "<nil>" end
@@ -752,6 +759,7 @@ function cfxPlayerScore.processKill(killer, victim)
         local staticScore = cfxPlayerScore.object2score(victim, killSide)
         if staticScore > 0 then 
             trigger.action.outSoundForCoalition(killSide, cfxPlayerScore.scoreSound)
+            staticScore = cfxPlayerScore.weaponScore(killer, victim, staticScore, theEvent)
             cfxPlayerScore.awardScoreTo(killSide, staticScore, killerName, nil)
             cfxPlayerScore.checkKillFeat(killerName, killer, victim, false)
         end
@@ -793,7 +801,7 @@ function cfxPlayerScore.processKill(killer, victim)
             else 
                 trigger.action.outSoundForCoalition(killSide, cfxPlayerScore.scoreSound)
             end
-            staticScore = scoreMod * staticScore
+            staticScore = cfxPlayerScore.weaponScore(killer, victim, scoreMod * staticScore, theEvent)
             cfxPlayerScore.logKillForPlayer(killerName, victim)
             cfxPlayerScore.awardScoreTo(killSide, staticScore, killerName, nil)
         else 
@@ -856,7 +864,7 @@ function cfxPlayerScore.processKill(killer, victim)
     if cfxPlayerScore.isNamedUnit(victim) then 
         if cfxPlayerScore.announcer then trigger.action.outTextForCoalition(killSide, killerName .. " reports killing strategic unit '" .. victim:getName() .. "'", 30) end 
     end
-    local totalScore = unitScore * scoreMod
+    local totalScore = cfxPlayerScore.weaponScore(killer, victim, unitScore * scoreMod, theEvent)
     -- if the score is negative, awardScoreTo will automatically
     -- make it immediate, else depending on deferred 
     cfxPlayerScore.awardScoreTo(killSide, totalScore, killerName, pk)
