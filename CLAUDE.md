@@ -105,6 +105,8 @@ local on    = cfg:getBoolFromZoneProperty("enabled", true)
 - After a restore, zones keep their saved owner for 30 seconds (`restoreHold` in `ownedZonesConfig`), because garrisons return after 1 second and CTLD units after 10.
 - `campaign` must load after `persistence` and before `cfxOwnedZones`: it removes closed zones before their owners are read. Without a `campaignConfig` zone it does nothing. Setup: `docs/campaign-setup.md`.
 - In a campaign, a map win keeps only the bank, player scores, warehouse stock (`campaign.carryOver`) and CTLD units at their own home base (`campaign.isAtHome`). Placed ground groups outside the active map are removed at every start. Scripts with their own save files must also check `persistence.newBattle`. A campaign win starts everything fresh, warehouse stock included.
+- A Sunday counts only when a player ends it with F10 > End this Sunday, so restarts never count. `campaign.week` is the current Sunday. Anything done once a week saves that number with its own data and compares, as `sws.lua` and `campaign.paySunday` do.
+- Air defences, garrisons and FARP trucks restore only their survivors (`dcsCommon.unitsLeft` and `keepUnits`). A base that returns to the side that had it before gets no new ones.
 - Without a campaign, after a win the save is marked so that the next start ignores it (`freshAfterWin` in `ownedZonesConfig`). Scripts with their own save files must check `persistence.startedFresh`.
 - All save files go in `persistence.mainDir` (`serverDir` in `persistenceConfig`, default `Missions\`, created if missing) and start with `dcsCommon.getMissionName()`, which returns `LODP` when the server blocks the lookup.
 

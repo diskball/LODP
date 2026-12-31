@@ -22,7 +22,7 @@ local fonFlagName = "FON"
 
 local welcomeMessageDuration = 30   -- FIX: was undefined in original
 
-local missionDuration            = 4 * 3600
+local missionDuration            = 110 * 60 -- after the 10-minute countdown
 local missionStartMessage        = "=== Mission Started ===\nDuration: %s\nUse F10 menu to check remaining time"
 local missionStartMessageDuration = 45
 
@@ -265,6 +265,14 @@ local function checkWarnings()
         if remaining <= 0 then
             -- Mission over
             missionEnded = true
+            -- LODP: a campaign that counts Sundays keeps running until the host stops it, so that
+            -- there is time to end the Sunday. missionend would stop it after 30 seconds.
+            if campaign and campaign.active and campaign.countsSundays() then
+                playSound(missionEndSoundFile)
+                if persistence and persistence.active then persistence.doSaveMission() end
+                timer.scheduleFunction(campaign.remindSunday, {}, timer.getTime() + 0.1)
+                return
+            end
             trigger.action.setUserFlag(missionEndFlagName, 1)
             trigger.action.outText(missionEndMessage, missionEndMessageDuration)
             playSound(missionEndSoundFile)

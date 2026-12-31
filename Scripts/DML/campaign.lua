@@ -35,6 +35,22 @@ MISSION EDITOR SETUP
                   change (default 10000 metres)
     drawFront     draw the map border and the front line on F10 (default yes)
     borderMargin  metres between the border and the outermost zones of this map (default 10000)
+    sundays<N>    deadline: at the end of this many Sundays on map N the side with more
+                  bases wins it (default 0, no deadline)
+    seasonSundays the campaign ends after this many Sundays (default 0, no end)
+    sundayPoints  score for each pilot once per Sunday, from the second one on (default 0)
+    admins        player names, separated by commas, who can end a Sunday (default everyone)
+
+SUNDAYS
+  A Sunday is over only when a player ends it in the F10 menu "End this Sunday", so
+  restarts for a test or after a crash don't count. It takes effect after 60 seconds and
+  can be cancelled until then. A Sunday that decided nothing can also be taken back
+  until the mission stops.
+  At the end of a season the side with the front in its favour wins the campaign. On the
+  middle map, and at a deadline, more bases win. If both sides hold as many, the longer
+  total time holding them wins, and then a coin toss. Time counts while both sides have players.
+  campaign.week is the Sunday this mission belongs to. Scripts that do something once a
+  week save it with their own data and compare (sws.lua, paySunday).
 
 WHAT CARRIES OVER AFTER A MAP IS WON
   bank, cfxPlayerScore, the warehouse file and CTLD units at their side's home base.
@@ -45,15 +61,23 @@ UNITS OUTSIDE THE ACTIVE MAP
 --]]
 
 campaign = {}
-campaign.version = "1.0.0"
+campaign.version = "1.2.0"
 campaign.requiredLibs = { "dcsCommon", "cfxZones", "persistence" }
 campaign.carryOver = { bank = true, cfxPlayerScore = true }
+campaign.sundayDelay = 60 -- seconds between ending a Sunday and its result
 campaign.baseSearchRadius = 5000 -- metres from a zone centre to its airbase
 
 campaign.active = false      -- true once a campaignConfig zone was found
 campaign.map = nil           -- the map being fought
 campaign.nextMap = nil       -- set when this map has been won
 campaign.over = false        -- true after this map was won, whatever comes next
+campaign.sundays = 0         -- Sundays that are over on this map
+campaign.season = 0          -- Sundays that are over in this campaign
+campaign.week = 1            -- the Sunday this mission belongs to
+campaign.finished = false    -- true once the whole campaign was won
+campaign.menus = {}          -- [group id] = its menu
+campaign.sundayOver = false  -- true once this mission's Sunday was ended
+campaign.heldTime = { 0, 0 } -- [side] = seconds, added up over all its bases on this map
 campaign.homes = {}          -- [zone] = side, zones of the first and last map
 campaign.zones = {}          -- [zone] = "battle" | "fixed" | "closed", bases and factories
 campaign.airbases = {}       -- [zone] = DCS airbase
@@ -93,6 +117,14 @@ function campaign.readConfigZone(theZone)
     campaign.drawFront = theZone:getBoolFromZoneProperty("drawFront", true)
     campaign.borderMargin = theZone:getNumberFromZoneProperty("borderMargin", 10000)
     campaign.config = theZone
+    campaign.seasonSundays = theZone:getNumberFromZoneProperty("seasonSundays", 0)
+    campaign.sundayPoints = theZone:getNumberFromZoneProperty("sundayPoints", 0)
+    campaign.admins = {}
+    for name in theZone:getStringFromZoneProperty("admins", ""):gmatch("[^,]+") do
+        campaign.admins[#campaign.admins + 1] = dcsCommon.trim(name)
+    end
+    campaign.deadline = {} -- [map] = Sundays
+    for n = 2, campaign.lastMap - 1 do campaign.deadline[n] = theZone:getNumberFromZoneProperty("sundays" .. n, 0) end
 end
 
 function campaign.isBattleMap(n)
@@ -107,11 +139,15 @@ function campaign.loadData()
         return
     end
     local saved = persistence.getSavedDataForModule("campaign")
+    campaign.season = saved and tonumber(saved.season) or 0
+    campaign.week = campaign.season + 1
     if saved and saved.nextMap and campaign.isBattleMap(tonumber(saved.nextMap)) then
         campaign.map = tonumber(saved.nextMap)
     elseif saved and campaign.isBattleMap(tonumber(saved.map)) then
         campaign.map = tonumber(saved.map)
         campaign.savedSupplies = saved.supplies or {}
+        campaign.sundays = tonumber(saved.sundays) or 0
+        campaign.heldTime = { tonumber(saved.heldRed) or 0, tonumber(saved.heldBlue) or 0 }
         return -- same battle, use the whole save
     elseif not next(persistence.missionData or {}) then
         return -- nothing was saved
@@ -408,13 +444,15 @@ end
 
 -- ---- FARP supply trucks ---------------------------------------------------------------
 
-function campaign.spawnSupply(name, side, point)
+--- units: only these of the group (dcsCommon.unitsLeft), nil for all
+function campaign.spawnSupply(name, side, point, units)
     local ok, group = pcall(function()
         local template = campaign.supplyTemplates[side]
         return SPAWN:NewWithAlias(template, template .. "_" .. name):SpawnFromVec2(point)
     end)
     if ok and group then
         campaign.supplies[name] = { group = group, side = side, point = point }
+        dcsCommon.keepUnits(group, units)
     else
         env.warning("campaign: no supply trucks at " .. name .. ": " .. tostring(group))
     end
@@ -422,7 +460,7 @@ end
 
 function campaign.placeSupplies()
     if campaign.savedSupplies then
-        for name, s in pairs(campaign.savedSupplies) do campaign.spawnSupply(name, s.side, s.point) end
+        for name, s in pairs(campaign.savedSupplies) do campaign.spawnSupply(name, s.side, s.point, s.units) end
         return
     end
     for theZone, state in pairs(campaign.zones) do
@@ -438,22 +476,34 @@ end
 -- ---- winning -----------------------------------------------------------------------------
 
 --- A side held the whole map long enough. Counts once per mission.
-function campaign.mapWon(side)
+--- reason: why, if it wasn't for holding every base
+function campaign.mapWon(side, reason)
     if campaign.over then return end
     campaign.over = true
     cfxOwnedZones.frozen = true
+    reason = reason or ""
     local target = campaign.map + (side == 2 and 1 or -1)
-    local text = "*** " .. SIDE_NAME[side] .. " WINS MAP " .. campaign.map .. "! ***\n\n"
+    local text = "*** " .. SIDE_NAME[side] .. " WINS MAP " .. campaign.map .. "! ***\n\n" .. (reason ~= "" and reason .. "\n\n" or "")
     if campaign.isBattleMap(target) then
         campaign.nextMap = target
         text = text .. "The next mission start opens map " .. target .. ".\n"
             .. "Money, warehouse stock and player scores carry over.\n"
             .. "CTLD units at your home base stay. All other units, crates and undelivered purchases do not."
-    else
-        persistence.freshMaker = true -- stays set, so later saves in this mission carry it too
-        text = "*** " .. SIDE_NAME[side] .. " WINS THE CAMPAIGN! ***\n\n"
-            .. "The next mission start begins a new campaign on map " .. campaign.startMap .. "."
-    end
+    else return campaign.campaignWon(side, reason) end
+    campaign.announce(text)
+end
+
+--- The end of the campaign, by reaching a home base or at the end of the season
+function campaign.campaignWon(side, reason)
+    campaign.over, campaign.finished = true, true
+    cfxOwnedZones.frozen = true
+    persistence.freshMaker = true -- stays set, so later saves in this mission carry it too
+    campaign.announce("*** " .. SIDE_NAME[side] .. " WINS THE CAMPAIGN! ***\n\n" .. (reason ~= "" and reason .. "\n\n" or "")
+        .. "The next mission start begins a new campaign on map " .. campaign.startMap .. ".")
+end
+
+function campaign.announce(text)
+    cfxOwnedZones.blueVictoryTimer, cfxOwnedZones.redVictoryTimer = nil, nil -- no more reminders
     if persistence.active then persistence.doSaveMission()
     else text = text .. "\n\nWARNING: saving is off, so this result will be lost." end
     campaign.result = text -- what Campaign Status shows from now on
@@ -461,12 +511,173 @@ function campaign.mapWon(side)
     trigger.action.outSound(cfxOwnedZones.victorySound)
 end
 
+-- ---- Sundays, the deadline and the season ------------------------------------------------------
+
+--- Sundays until the deadline of this map, 0 for none
+function campaign.sundayLimit() return campaign.deadline[campaign.map] or 0 end
+
+function campaign.countsSundays()
+    if campaign.seasonSundays > 0 then return true end
+    for _, n in pairs(campaign.deadline) do if n > 0 then return true end end
+    return false
+end
+
+--- "Sunday 3 of 8": this mission's Sunday, counted from the start of the campaign
+function campaign.sundayName()
+    return "Sunday " .. campaign.week .. (campaign.seasonSundays > 0 and " of " .. campaign.seasonSundays or "")
+end
+
+--- Add up how long each side holds its bases, for a tie.
+function campaign.countHeldTime(_, now)
+    if campaign.over then return end
+    if not campaign.sundayOver and #coalition.getPlayers(1) > 0 and #coalition.getPlayers(2) > 0 then
+        local lists = cfxOwnedZones.zonesByOwner(true)
+        for side = 1, 2 do campaign.heldTime[side] = campaign.heldTime[side] + 10 * #lists[side] end
+    end
+    return now + 10
+end
+
+--- The side that holds more of this map, and why: bases, then time held, then a coin toss
+function campaign.leader()
+    local lists, held = cfxOwnedZones.zonesByOwner(true), campaign.heldTime
+    local red, blue = #lists[1], #lists[2]
+    local text = "Blue holds " .. blue .. " bases, Red " .. red .. "."
+    if red == blue then
+        red, blue = held[1], held[2]
+        text = text .. string.format("\nTie-break, hours of holding a base added up: Blue %.1f, Red %.1f.", blue / 3600, red / 3600)
+    end
+    if red == blue then
+        red = blue + (math.random(2) == 1 and 1 or -1)
+        text = text .. "\nThat is a tie as well, so a coin toss decided."
+    end
+    return blue > red and 2 or 1, text
+end
+
+--- Names of the players in a group, for the messages that say who used the menu
+local function playersOf(groupName)
+    local group, names = groupName and Group.getByName(groupName), {}
+    for _, unit in pairs(group and group:getUnits() or {}) do names[#names + 1] = unit:getPlayerName() end
+    return #names > 0 and table.concat(names, ", ") or "Somebody"
+end
+
+function campaign.endSunday(groupName)
+    if campaign.finished then return say(campaign.result, 20) end
+    if campaign.sundayOver then return say(campaign.sundayName() .. " is over already. The next one begins with the next mission start.", 20) end
+    if campaign.sundayTimer then return end
+    local decides = ""
+    if campaign.seasonSundays > 0 and campaign.season + 1 >= campaign.seasonSundays then
+        decides = "It is the last one, so this decides the campaign and can't be undone.\n"
+    elseif not campaign.over and campaign.sundayLimit() > 0 and campaign.sundays + 1 >= campaign.sundayLimit() then
+        decides = "The side with more bases then wins map " .. campaign.map .. ". This can't be undone.\n"
+    end
+    say("*** " .. playersOf(groupName) .. " ended the Sunday. " .. campaign.sundayName() .. " is over in "
+        .. campaign.sundayDelay .. " seconds. ***\n" .. decides .. "To stop it: F10 > End this Sunday > Cancel.", campaign.sundayDelay)
+    campaign.sundayTimer = timer.scheduleFunction(campaign.finishSunday, {}, timer.getTime() + campaign.sundayDelay)
+end
+
+function campaign.cancelSunday(groupName)
+    if campaign.sundayTimer then
+        timer.removeFunction(campaign.sundayTimer)
+        campaign.sundayTimer = nil
+    elseif campaign.beforeEnd then
+        campaign.season, campaign.sundays = campaign.beforeEnd.season, campaign.beforeEnd.sundays
+        campaign.sundayOver, campaign.beforeEnd = false, nil
+        if persistence.active then persistence.doSaveMission() end
+    else return say(campaign.finished and campaign.result or campaign.sundayOver and "This Sunday decided the map and can't be taken back."
+        or "Nobody has ended this Sunday.", 10) end
+    say(playersOf(groupName) .. " took it back. " .. campaign.sundayName() .. " goes on.", 20)
+end
+
+function campaign.finishSunday()
+    campaign.sundayTimer = nil
+    if campaign.finished then return end
+    local before = { season = campaign.season, sundays = campaign.sundays }
+    campaign.season, campaign.sundayOver = campaign.season + 1, true
+    if not campaign.over then campaign.sundays = campaign.sundays + 1 end
+    local text = campaign.sundayName() .. " is over."
+
+    if campaign.seasonSundays > 0 and campaign.season >= campaign.seasonSundays then
+        -- Every map win moves the front by one, so on the middle map both sides have won as many
+        local front, middle = campaign.nextMap or campaign.map, (1 + campaign.lastMap) / 2
+        text = text .. " The season ends with the front on map " .. front .. "."
+        if front ~= middle then return campaign.campaignWon(front > middle and 2 or 1, text) end
+        local side, why = campaign.leader()
+        return campaign.campaignWon(side, text .. "\n" .. why)
+    end
+    if not campaign.over and campaign.sundayLimit() > 0 and campaign.sundays >= campaign.sundayLimit() then
+        local side, why = campaign.leader()
+        return campaign.mapWon(side, text .. " " .. why)
+    end
+    campaign.beforeEnd = before
+    if persistence.active then persistence.doSaveMission()
+    else text = text .. "\n\nWARNING: saving is off, so this Sunday will not be counted." end
+    say(text .. "\nThe next mission start begins Sunday " .. campaign.season + 1 .. ", on map " .. (campaign.nextMap or campaign.map) .. ".", 60)
+end
+
+--- The mission timer calls this when the time is up. It counts nothing by itself.
+function campaign.remindSunday(_, now)
+    if campaign.finished or campaign.sundayOver then return end
+    if not campaign.sundayTimer then
+        say("*** Time is up for " .. campaign.sundayName() .. ". ***\nTo count it, use F10 > End this Sunday > Yes."
+            .. (#campaign.admins > 0 and " Only the admins have this menu." or ""), 30)
+    end
+    return (now or timer.getTime()) + 300
+end
+
+-- ---- players: the menu and the points for each Sunday ---------------------------------------------
+
+function campaign.isAdmin(name)
+    for _, admin in ipairs(campaign.admins) do if admin:lower() == name:lower() then return true end end
+    return #campaign.admins == 0 -- nobody named: everyone may
+end
+
+--- DCS shows a menu to a whole group, so a wingman in an admin's group sees it too.
+function campaign.setMenu(group)
+    local id, allowed = group:getID(), false
+    for _, unit in pairs(group:getUnits()) do
+        local name = unit:getPlayerName()
+        if name and campaign.isAdmin(name) then allowed = true end
+    end
+    if campaign.menus[id] then missionCommands.removeItemForGroup(id, campaign.menus[id]) end
+    campaign.menus[id] = nil
+    if not allowed then return end
+    local menu = missionCommands.addSubMenuForGroup(id, "End this Sunday")
+    missionCommands.addCommandForGroup(id, "Yes, " .. campaign.sundayName() .. " is over", menu, campaign.endSunday, group:getName())
+    missionCommands.addCommandForGroup(id, "Cancel, or take it back", menu, campaign.cancelSunday, group:getName())
+    campaign.menus[id] = menu
+end
+
+--- Points once per pilot and Sunday, from the second Sunday on. The Sunday is saved with the score.
+function campaign.paySunday(unit, name)
+    if campaign.week < 2 or campaign.sundayPoints <= 0 or not cfxPlayerScore then return end
+    local record = cfxPlayerScore.getPlayerScore(name)
+    if record.paidSunday == campaign.week then return end
+    record.paidSunday, record.score = campaign.week, record.score + campaign.sundayPoints
+    cfxPlayerScore.setPlayerScore(name, record)
+    trigger.action.outTextForUnit(unit:getID(), campaign.sundayName() .. ": you get " .. campaign.sundayPoints
+        .. " points. Score: " .. record.score, 20)
+end
+
+campaign.players = {}
+function campaign.players:onEvent(event)
+    if event.id ~= world.event.S_EVENT_BIRTH or not event.initiator then return end
+    local ok, err = pcall(function()
+        local unit = event.initiator
+        local name = unit.getPlayerName and unit:getPlayerName()
+        if not name then return end
+        campaign.setMenu(unit:getGroup())
+        campaign.paySunday(unit, name)
+    end)
+    if not ok then env.error("campaign: player: " .. tostring(err)) end
+end
+
 function campaign.saveData()
     local supplies = {}
     for name, s in pairs(campaign.supplies) do
-        if s.group:IsAlive() then supplies[name] = { side = s.side, point = s.point } end
+        if s.group:IsAlive() then supplies[name] = { side = s.side, point = s.point, units = dcsCommon.unitsLeft(s.group) } end
     end
-    return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies }
+    return { map = campaign.map, nextMap = campaign.nextMap, supplies = supplies,
+        season = campaign.season, sundays = campaign.sundays, heldRed = campaign.heldTime[1], heldBlue = campaign.heldTime[2] }
 end
 
 -- What winning the active map brings a side
@@ -480,6 +691,7 @@ function campaign.showStatus()
     local lists = cfxOwnedZones.zonesByOwner(true)
     local total = #lists[0] + #lists[1] + #lists[2] + #lists[3]
     local text = "CAMPAIGN: map " .. campaign.map .. " of " .. campaign.lastMap
+        .. (campaign.countsSundays() and ", " .. campaign.sundayName() .. (campaign.sundayOver and " (over)" or "") or "")
         .. "\nBases and FARPs held: Blue " .. #lists[2] .. ", Red " .. #lists[1]
         .. ", neutral " .. #lists[0] .. ", contested " .. #lists[3] .. ", of " .. total
     if #lists[0] > 0 then text = text .. "\nNeutral: " .. table.concat(lists[0], ", ") end
@@ -493,6 +705,12 @@ function campaign.showStatus()
         if blue:find("^moves") then red = red:gsub("^moves on ", "") end
         text = text .. "\nHold all " .. total .. " for " .. string.format("%g", cfxOwnedZones.victoryCountdown / 60)
             .. " minutes to win map " .. campaign.map .. ". Blue then " .. blue .. ", Red " .. red .. "."
+    end
+    if campaign.sundayLimit() > 0 then
+        text = text .. "\nIf nobody has done that by the end of Sunday " .. campaign.lastSunday .. ", the side with more bases wins the map."
+    end
+    if campaign.seasonSundays > 0 then
+        text = text .. "\nThe campaign ends after Sunday " .. campaign.seasonSundays .. ". The side that pushed the front further then wins."
     end
     trigger.action.outText(text, 20)
 end
@@ -518,7 +736,14 @@ function campaign.start()
     campaign.sortZones()
     campaign.findAirbases()
     missionCommands.addCommand("Campaign Status", nil, campaign.showStatus)
-    say("campaign v" .. campaign.version .. ": map " .. campaign.map .. " of " .. campaign.lastMap .. ".")
+    campaign.lastSunday = campaign.week + campaign.sundayLimit() - campaign.sundays - 1 -- deadline of this map
+    local sunday = ""
+    if campaign.countsSundays() then
+        sunday = ", " .. campaign.sundayName()
+        world.addEventHandler(campaign.players)
+        timer.scheduleFunction(campaign.countHeldTime, {}, timer.getTime() + 10)
+    end
+    say("campaign v" .. campaign.version .. ": map " .. campaign.map .. " of " .. campaign.lastMap .. sunday .. ".")
     return true
 end
 

@@ -20,6 +20,21 @@ Place it anywhere, with these properties:
 | `forward3Blue` | `Sochi-Adler` |
 | `forward3Red` | `Nalchik` |
 | `forward4Blue` | `Mineralnye Vody` |
+| `sundays3` | `2` |
+| `seasonSundays` | `8` |
+| `sundayPoints` | `500` |
+
+**At the end of each Sunday, choose F10 > End this Sunday > Yes.** Only that counts a Sunday, so restarts don't. It takes effect after 60 seconds, and Cancel in the same menu stops it. A Sunday that decided nothing can still be taken back there until the mission stops. To limit the menu to some players, add a property `admins` with their DCS names, separated by commas. Without it every player has the menu. A message always says who used it. DCS shows the menu to the admin's whole group.
+
+- **`sundays3`: the deadline on map 3.** Holding every base for 5 minutes wins at any time. If nobody has done that by the end of the second Sunday on this map, the side with more bases wins it. In a tie, the side with the longer total time holding bases wins (counted while both sides have players), and then a coin toss. Maps 2 and 4 have no deadline unless you add `sundays2` or `sundays4`.
+- **`seasonSundays`: the campaign ends after this many Sundays.** With the front on map 4 Blue wins, on map 2 Red. On map 3 more bases win, with the same tie-break. The next start is a new campaign.
+- **`sundayPoints`:** every pilot gets these points once per Sunday, from the second one on.
+- **Each Sunday** the long-range missiles at Anapa and Tbilisi are set back to `homeLongRange` (section 5).
+- `0` turns each of these off.
+
+The mission timer runs for 110 minutes after the 10-minute countdown. It then saves and reminds players every 5 minutes to end the Sunday. It doesn't stop the mission, so the host does.
+
+Losses last between Sundays: air defences, garrisons and FARP trucks come back only with their surviving units. New ones come when the base is captured by the other side and when a new map opens.
 
 Optional: `homeRadius` is how close to its own home zones a CTLD unit must stand to survive a map change (default 10000 metres). `supplyRed` and `supplyBlue` name the late-activated truck groups placed at FARPs (default `FARP_logistics_red` and `FARP_logistics_blue`, the CTLD templates). `supplyDistance` is their distance from the FARP in metres (default 115).
 
@@ -101,7 +116,33 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 - Make the placed FARP supply trucks late-activated, or delete them. At the start of a battle the script places a truck group at every FARP that has an owner. Trucks left on the old side would make the FARP contested.
 - Do the same with other placed units that stand in a zone whose owner changes.
 - Placed ground units outside the active map need nothing: at every start the script removes active ground groups whose nearest zone is closed. FARP pads, shelters and other static objects stay.
-- Set limited stock in the warehouses. Unlimited stock can't carry over. Put FOX-3 missiles only at Anapa and Tbilisi.
+
+**Limited stock.** Add a trigger zone named `stockConfig` with these properties. Each number is the starting amount of each type at each base:
+
+| Property | Value | What it sets |
+|---|---|---|
+| `homeLongRange` | `48` | long-range missiles at Anapa and Tbilisi |
+| `baseLongRange` | `10` | the same at the ten other campaign airfields |
+| `farpLongRange` | `0` | the same at FARPs, and at airfields the campaign doesn't use |
+| `homeMissiles` | `200` | all other missiles, at Anapa and Tbilisi |
+| `baseMissiles` | `100` | at the other airfields |
+| `farpMissiles` | `40` | at FARPs |
+| `homeBombs` | `400` | bombs, at Anapa and Tbilisi |
+| `baseBombs` | `200` | at the other airfields |
+| `farpBombs` | `80` | at FARPs |
+| `homeRockets` | `4000` | rockets, at Anapa and Tbilisi |
+| `baseRockets` | `2000` | at the other airfields |
+| `farpRockets` | `800` | at FARPs |
+| `equipment` | `1000` | fuel tanks, pods and racks, at every base |
+| `longRange` | `AIM-120, AIM-54, R-77, P-77, SD-10, PL-12` | how the names of long-range missiles begin |
+| `homeBases` | `Anapa-Vityazevo, Tbilisi-Lochini` | DCS names of the home bases |
+
+- In each warehouse, turn off unlimited munitions and turn on dynamic cargo. Aircraft and fuel stay unlimited. The script corrects amounts in the mission that differ from the zone.
+- Stock is saved about once a minute and at every "Save Mission", in `<mission name>_LimitedStock.lua`. The file holds only what differs from the starting stock, zeros included.
+- Only cargo flights, weapons brought back and a new campaign refill the stock. The long-range missiles at the home bases also go back to `homeLongRange` each Sunday (section 2).
+- A missile added to `longRange` during a campaign is lowered once to the long-range amount at bases that hold more. Bases that hold less are not refilled.
+- A cargo crate that hasn't been delivered when the mission stops is gone after the restart. Its weapons go back to the base it was packed at. Those of a destroyed crate are lost.
+- Without a `stockConfig` zone, the stock script works as before.
 
 Zone names don't have to match the DCS airbase names. The script uses the nearest airbase within 5 km of the zone centre. It also ignores the `owner` that the Anapa and Tbilisi load zones carry.
 
@@ -109,7 +150,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 
 Set `serverDir` in the `persistenceConfig` zone to the folder for this mission's saves, for example `Missions\LODP_Test`. It starts from the Saved Games folder of the DCS version that runs the mission, and it is created if it is missing. The default is `Missions`.
 
-All saves go there: units, zones, money and scores in `<mission name> (data)`, CTLD units in `<mission name>_CTLD_Saves`, and stock in `<mission name>_SimpleWarehouse.lua`. A message at mission start names the folder, or says that nothing will be saved.
+All saves go there: units, zones, money and scores in `<mission name> (data)`, CTLD units in `<mission name>_CTLD_Saves`, and stock in `<mission name>_LimitedStock.lua`. A message at mission start names the folder, or says that nothing will be saved.
 
 If the server blocks the mission name lookup, every save uses the name `LODP` instead. Renaming the mission file then no longer starts a new campaign. To start one, move the saves out of the folder or set another `serverDir`.
 
@@ -118,9 +159,12 @@ If the server blocks the mission name lookup, every save uses the name `LODP` in
 The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check these in the simulator:
 
 1. Do airfields and FARPs change side with their zone, and do closed ones offer no slots? The base enforcer moves players off closed bases either way.
-2. Does warehouse stock survive the side change at mission start, and a map change?
+2. Does warehouse stock survive the side change at mission start, a restart and a map change? Does an item that has run out stay at zero? Do pods, tanks and guns still load everywhere?
 3. Do the supply trucks stand clear of the pads, and do they rearm and refuel helicopters?
 4. Do surrendering troops disappear, and does the base then change hands?
 5. Do both sides see the border and front line on the F10 map, and does the front line move after a capture?
+6. Does a cargo crate take its weapons from one base and add them to the next, and does it disappear after that?
+7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start? Do pilots then get 500 points once, and are the long-range missiles at the home bases back at 48?
+8. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

@@ -95,6 +95,7 @@ function U:getGroup() return self.group end
 function U:getCoalition() return self.group.side end
 function U:getPlayerName() return self.player end
 function U:getID() return self.id end
+function U:getNumber() return self.number end
 function U:getAmmo() return self.ammo end
 function G:getName() return self.name end
 function G:getID() return self.id end
@@ -112,7 +113,7 @@ function M.addGroup(o)
     local g = setmetatable({ name = o.name, id = M.ids, side = o.side, category = o.category or 2, units = {} }, G)
     for i = 1, o.count or 1 do
         M.ids = M.ids + 1
-        local u = setmetatable({ name = o.name .. "-" .. i, id = M.ids, x = o.x + i, z = o.z, alive = true, group = g,
+        local u = setmetatable({ name = o.name .. "-" .. i, id = M.ids, x = o.x + i, z = o.z, alive = true, group = g, number = i,
             typeName = o.type or "T-55", category = o.category or 2, player = o.player, ammo = o.ammo }, U)
         g.units[i] = u; units[u.name] = u
     end
@@ -151,6 +152,8 @@ StaticObject = { getByName = function() end, Category = enum() }
 Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = function(o) return o.alive end,
     getCategory = function(o) return o.objCategory or 1 end }, { Category = enum() }, {}, enum(), {}
 AI = setmetatable({}, { __index = function(t, k) local e = enum(); rawset(t, k, e); return e end })
+
+Airbase.Category = { AIRDROME = 0, HELIPAD = 1, SHIP = 2 }
 
 -- ---- engine tables ----------------------------------------------------------
 country = { id = { RUSSIA = 0, USA = 2, SWITZERLAND = 21 }, name = { [0] = "Russia", [2] = "USA", [21] = "Switzerland" } }

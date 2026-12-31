@@ -3195,6 +3195,30 @@ function dcsCommon.unitOffsets(template)
 	return offsets
 end
 
+-- LODP: which units of a Moose group are left, by their place in the group: "1,3,4". For saves.
+function dcsCommon.unitsLeft(mooseGroup)
+	local group, left = mooseGroup and mooseGroup:IsAlive() and mooseGroup:GetDCSObject(), {}
+	for _, unit in pairs(group and group:getUnits() or {}) do
+		if unit:isExist() and unit:getLife() >= 1 then left[#left + 1] = unit:getNumber() end
+	end
+	return table.concat(left, ",")
+end
+
+-- LODP: remove all units of a new Moose group but these. units: text from unitsLeft, nil keeps all.
+function dcsCommon.keepUnits(mooseGroup, units)
+	if not units then return end
+	local keep = {}
+	for number in units:gmatch("%d+") do keep[tonumber(number)] = true end
+	local function remove()
+		local group = mooseGroup:GetDCSObject()
+		for _, unit in pairs(group and group:getUnits() or {}) do
+			if not keep[unit:getNumber()] then unit:destroy() end
+		end
+	end
+	remove()
+	timer.scheduleFunction(remove, {}, timer.getTime() + 1) -- in case DCS wasn't ready
+end
+
 -- LODP: a random point (x, y as in Vec2) within radius of centre from which every unit of the
 -- template stands in theZone, on land, clear of runways and 60 m from parking spots. Looks further
 -- out after every 50 misses. If no point is fully clear, returns the one with the fewest units in

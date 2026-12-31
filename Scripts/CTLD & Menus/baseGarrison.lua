@@ -35,12 +35,12 @@ LOAD ORDER: after CTLD & Menus_refactored.lua, before mist
 ]]
 
 baseGarrison = {}
-baseGarrison.version      = "1.2.0"
+baseGarrison.version      = "1.3.0"
 baseGarrison.spawnRadius  = 300        -- metres; clamped to zone.radius at spawn time
 baseGarrison.redTemplate  = "GARRISON_RED"
 baseGarrison.blueTemplate = "GARRISON_BLUE"
 baseGarrison.verbose      = false
-baseGarrison.activeGroups = {}  -- [zone.name] = { alias=string, side=number }
+baseGarrison.activeGroups = {}  -- [zone.name] = { side, group, spawnVec2 }; no group: that side has no garrison left
 
 local function isGroupAlive(grp)
     -- grp is the MOOSE GROUP object returned by SpawnFromVec2.
@@ -87,8 +87,10 @@ function baseGarrison.onZoneCaptured(zone, newOwner, lastOwner)
             return
         end
 
-        -- Always spawn fresh; destroy any lingering garrison for this zone first
         local existing = baseGarrison.activeGroups[zone.name]
+        -- Back to the side that had it before: the attack failed, so no new garrison
+        if existing and existing.side == newOwner then return end
+        -- Always spawn fresh; destroy any lingering garrison for this zone first
         if existing and isGroupAlive(existing.group) then
             existing.group:Destroy()
             dbg("destroyed old garrison at '" .. zone.name .. "'")
@@ -110,6 +112,7 @@ function baseGarrison.saveData()
             side      = entry.side,
             isDead    = not isGroupAlive(entry.group),
             spawnVec2 = entry.spawnVec2,
+            units     = dcsCommon.unitsLeft(entry.group),
         }
     end
     local count = 0; for _ in pairs(saved) do count = count + 1 end
@@ -135,13 +138,23 @@ function baseGarrison.loadMission()
             end)
             if ok and spawnedGroup then
                 baseGarrison.activeGroups[zoneName] = { group = spawnedGroup, side = entry.side, spawnVec2 = entry.spawnVec2 }
+                dcsCommon.keepUnits(spawnedGroup, entry.units)
                 dbg("garrison restored — side=" .. entry.side .. " zone='" .. zoneName .. "'")
             else
                 dbg("garrison restore FAILED for zone='" .. zoneName .. "': " .. tostring(err))
             end
         else
+            baseGarrison.activeGroups[zoneName] = { side = entry.side }
             dbg("garrison for zone='" .. zoneName .. "' was dead at last save, not restoring")
         end
+    end
+    baseGarrison.noteOwners()
+end
+
+--- Remember who holds the zones that have no garrison, so that only a real capture brings one.
+function baseGarrison.noteOwners()
+    for name, side in pairs(baseGarrison.firstOwners) do
+        if not baseGarrison.activeGroups[name] then baseGarrison.activeGroups[name] = { side = side } end
     end
 end
 
@@ -153,6 +166,7 @@ function baseGarrison.placeFirst()
             baseGarrison.spawnAt(zone, zone.owner)
         end
     end
+    baseGarrison.noteOwners()
 end
 
 function baseGarrison.start()
@@ -164,6 +178,12 @@ function baseGarrison.start()
         baseGarrison.verbose      = cfg:getBoolFromZoneProperty("verbose",        false)
     end
 
+    baseGarrison.firstOwners = {}
+    for _, zone in pairs(cfxOwnedZones.zones) do
+        if (zone.owner == 1 or zone.owner == 2) and zone:getBoolFromZoneProperty("garrison", false) then
+            baseGarrison.firstOwners[zone.name] = zone.owner
+        end
+    end
     cfxOwnedZones.addCallBack(baseGarrison.onZoneCaptured)
 
     if persistence and persistence.active then
