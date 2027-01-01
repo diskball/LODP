@@ -1265,6 +1265,409 @@ test("a save folder that cannot be created is reported", function()
     eq(persistence.active, false, "saving is on"); eq(M.said("NOTHING WILL BE SAVED"), true, "warning"); eq(shown("SG\\"), false, "full path on screen")
 end)
 
+-- ---- kill log: weapon and target ------------------------------------------------
+local HELLFIRE = { category = 1, missileCategory = 6, guidance = 7, displayName = "AGM-114K Hellfire" }
+local SIDEWINDER = { category = 1, missileCategory = 1, guidance = 2, displayName = "AIM-9M" }
+local HYDRA = { category = 2, displayName = "HYDRA-70 M151" }
+local SHELL = { category = 0, displayName = "M61 20 mm" }
+local function load_kill_log(config, playerScoreFirst)
+    M.useFakeFiles(); M.dirs["SG\\Logs"] = true
+    world_with(config and { M.zone("killLogConfig", 0, 0, config) })
+    M.load("dcsCommon", "cfxZones", "cfxMX", "bank", "cfxScoreTable")
+    if playerScoreFirst then M.load("cfxPlayerScore", "killPoints", "killLog")
+    else M.load("killPoints", "killLog", "cfxPlayerScore") end
+    M.run(2); set_score(0)
+end
+local function target(name, kind, attributes, category)
+    local u = M.addGroup({ name = name, side = 1, category = category or 2, type = kind or "T-55", x = 1000, z = 0 }).units[1]
+    u.attributes = attributes or { Tanks = true }
+    cfxMX.spawnedUnitCatByName[u.name] = category or 2
+    return u
+end
+--- The rows written so far, as { kind = ..., field = text }
+local function rows(kind)
+    killLog.flush()
+    local r = {}
+    for line in (M.content[killLog.path] or ""):gmatch("[^\n]+") do
+        local e = {}
+        for k, v in line:gmatch('"([%w_]+)":"?([^",}]*)') do e[k] = v end
+        if e.kind == kind then r[#r + 1] = e end
+    end
+    return r
+end
+local function die(u, killer, extra)
+    if extra then extra.target = u; M.combat("S_EVENT_KILL", killer, extra) end
+    u.alive = false
+    M.combat("S_EVENT_UNIT_LOST", u); M.run(6)
+end
+local function one_kill() local k = rows("kill"); eq(#k, 1, "kills recorded"); return k[1] end
+local function check(k, weapon, class, source)
+    eq(k.weapon, weapon, "weapon"); eq(k.weapon_class, class, "weapon class"); eq(k.weapon_source, source, "weapon source")
+end
+
+test("a kill that names its weapon records player, weapon and target", function()
+    load_kill_log()
+    local p, t = spawn("AH-64D_BLK_II", MOB), target("tank")
+    die(t, p, { weapon = M.weapon("weapons.missiles.AGM_114K", HELLFIRE) })
+    local k = one_kill()
+    check(k, "AGM_114K", "missile_ground", "kill")
+    eq(k.killer_player, "Pilot", "player"); eq(k.target_type, "T-55", "target"); eq(k.target_class, "armor", "target class")
+    eq(k.credit, "kill_event", "credit"); eq(k.friendly, "false", "friendly")
+end)
+test("a kill with only a weapon name still finds the weapon and its kind", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("jet", "MiG-29S", { Planes = true }, 0)
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.missiles.AIM_9M", SIDEWINDER, t) })
+    die(t, p, { weapon_name = "AIM-9M" })
+    check(one_kill(), "AIM_9M", "missile_air_ir", "kill")
+end)
+test("a weapon object that no longer exists falls back to the last hit", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_HIT", p, { target = t, weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    die(t, p, { weapon = M.weapon("x", nil, nil, true), weapon_name = "" })
+    check(one_kill(), "HYDRA_70_M151", "rocket", "hit")
+end)
+test("with no weapon on kill or hit, the missile locked on the target is used", function()
+    load_kill_log()
+    local p, t = spawn("AH-64D_BLK_II", MOB), target("tank")
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.missiles.AGM_114K", HELLFIRE, t) })
+    M.run(20)
+    M.combat("S_EVENT_HIT", p, { target = t }); die(t, p, {})
+    check(one_kill(), "AGM_114K", "missile_ground", "shot_at_target")
+end)
+test("with no weapon anywhere, the only weapon fired is used", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    for _ = 1, 7 do M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) }) end
+    M.run(5); die(t, p, {})
+    check(one_kill(), "HYDRA_70_M151", "rocket", "only_weapon")
+end)
+test("two possible weapons are not guessed between: the kill is kept as unknown", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M134" })
+    M.run(5); die(t, p, {})
+    local k = one_kill(); check(k, "unknown", "unknown", "none"); eq(k.killer_player, "Pilot", "player")
+end)
+test("a shot DCS did not name also stops the guess", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    M.combat("S_EVENT_SHOT", p, {})
+    die(t, p, {}); check(one_kill(), "unknown", "unknown", "none")
+end)
+test("an old shot does not explain a kill", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_SHOT", p, { weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    M.run(200); die(t, p, {}); check(one_kill(), "unknown", "unknown", "none")
+end)
+test("a gun kill is named after the gun, and a burst is one row with a count", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("truck", "Ural-375", { Trucks = true })
+    M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M_61" })
+    for _ = 1, 9 do M.combat("S_EVENT_HIT", p, { target = t, weapon = M.weapon("weapons.shells.M61_20_HE", SHELL) }) end
+    M.combat("S_EVENT_SHOOTING_END", p); die(t, p, { weapon = M.weapon("x", nil, nil, true), weapon_name = "M_61" })
+    check(one_kill(), "M_61", "gun", "kill")
+    local h = rows("hit"); eq(#h, 1, "hit rows"); eq(h[1].hits, "9", "hits"); eq(h[1].weapon, "M_61", "hit weapon")
+end)
+-- The next three use the event contents recorded in DCS on 31 Dec 2026
+test("a gun kill long after the last hit is still named after the gun", function()
+    load_kill_log()
+    local p, t = spawn("A-10C_2", MOB), target("tank")
+    M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "GAU_8" })
+    for _, shell in ipairs({ "GAU8_30_AP", "GAU8_30_HE" }) do
+        M.combat("S_EVENT_HIT", p, { target = t, weapon_name = shell,
+            weapon = M.weapon(shell, { category = 0, typeName = "weapons.shells." .. shell }) })
+    end
+    M.combat("S_EVENT_SHOOTING_END", p); M.run(29)
+    die(t, p, { weapon = M.weapon("x", nil, nil, true), weapon_name = "GAU8_30_AP" })
+    check(one_kill(), "GAU_8", "gun", "kill"); eq(#rows("hit"), 1, "hit rows")
+end)
+test("a rocket is recognised from the long name in its description", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    die(t, p, { weapon = M.weapon("HYDRA_70_MK1", { typeName = "weapons.nurs.HYDRA_70_MK1" }), weapon_name = "HYDRA_70_MK1" })
+    check(one_kill(), "HYDRA_70_MK1", "rocket", "kill")
+end)
+test("a secondary explosion does not take the kill from the player who hit the target", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_HIT", p, { target = t, weapon = M.weapon("HYDRA_70_MK1", HYDRA) })
+    M.combat("S_EVENT_HIT", nil, { target = t, weapon_name = "Ural-375" })
+    die(t, nil, { weapon_name = "Ural-375" })
+    local k = one_kill(); check(k, "HYDRA_70_MK1", "rocket", "hit"); eq(k.killer_player, "Pilot", "player"); eq(k.points, "10", "points")
+end)
+-- As recorded in the F-16 flight of 31 Dec 2026: CBU_105 on the shot, BLU-108 on hits and kills
+local CBU = { category = 3, guidance = 1 }
+local function drop(p, name, desc) M.combat("S_EVENT_SHOT", p, { weapon = M.weapon(name, desc or CBU) }) end
+local function bomblet(p, t, name) M.combat("S_EVENT_HIT", p, { target = t, weapon = M.weapon(name, { category = 3 }), weapon_name = name }) end
+test("a bomblet kill is named after the cluster bomb that was dropped", function()
+    load_kill_log({ applyFactors = "yes" })
+    local p, t = spawn("F-16C_50", MOB), target("truck", "Ural-375", { Trucks = true })
+    drop(p, "Mk_82", { category = 3 }); drop(p, "CBU_105"); M.run(30); bomblet(p, t, "BLU-108")
+    M.run(170) -- it burns until the drop is more than 3 minutes ago
+    die(t, p, { weapon = M.weapon("x", nil, nil, true), weapon_name = "BLU-108" })
+    local k = one_kill(); check(k, "CBU_105", "bomb_guided", "kill")
+    eq(k.weapon_raw, "BLU-108", "name DCS gave"); eq(k.points, "10", "points"); eq(rows("hit")[1].weapon, "CBU_105", "hit weapon")
+end)
+test("a cluster bomb that cannot carry the bomblet is left out", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("tank")
+    drop(p, "CBU_87", { category = 3 }); drop(p, "CBU_97", { category = 3 })
+    die(t, p, { weapon_name = "BLU-108" }); check(one_kill(), "CBU_97", "bomb_unguided", "kill")
+end)
+test("with two cluster bombs that fit, the bomblet keeps its name", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("tank")
+    drop(p, "CBU_97"); drop(p, "CBU_105")
+    bomblet(p, t, "BLU-108"); die(t, p, { weapon_name = "BLU-108" }); check(one_kill(), "BLU-108", "bomb_guided", "kill")
+end)
+test("other weapons are not taken for bomblets after a cluster bomb", function()
+    load_kill_log()
+    local p = spawn("F-16C_50", MOB)
+    drop(p, "CBU_105"); drop(p, "Mk_82", { category = 3 })
+    local function killed_by(name, extra) local t = target(name); die(t, p, extra); local k = rows("kill"); return k[#k].weapon end
+    eq(killed_by("a", { weapon = M.weapon("Mk_82", { category = 3 }) }), "Mk_82", "bomb")
+    eq(killed_by("b", { weapon = M.weapon("AIM_120C", { category = 1, missileCategory = 1, guidance = 3 }) }), "AIM_120C", "missile")
+    M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M_61" })
+    eq(killed_by("c", { weapon = M.weapon("M61_20_HE", SHELL) }), "M_61", "gun")
+end)
+test("a kill by a unit DCS has removed is not called an AI kill", function()
+    load_kill_log()
+    local ghost = { getName = function() return "gone" end }
+    die(target("tank"), ghost, { weapon_name = "FAB_250" })
+    local k = one_kill(); eq(k.credit, "unknown_killer", "credit"); eq(k.weapon, "FAB_250", "weapon"); eq(k.killer_unit, nil, "killer")
+end)
+test("a unit lost without a kill event goes to the last one who hit it", function()
+    load_kill_log()
+    local p, t = spawn("UH-1H", MOB), target("tank")
+    M.combat("S_EVENT_HIT", p, { target = t, weapon = M.weapon("weapons.nurs.HYDRA_70_M151", HYDRA) })
+    M.run(60); die(t)
+    local k = one_kill(); check(k, "HYDRA_70_M151", "rocket", "hit")
+    eq(k.credit, "last_hit", "credit"); eq(k.seconds_since_hit, "60", "seconds since the hit"); eq(k.points, "10", "points")
+end)
+test("the same kill reported twice is one kill, and a unit that spawns again can be killed again", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("tank")
+    die(t, p, { weapon_name = "GBU_12" }); M.combat("S_EVENT_KILL", p, { target = t, weapon_name = "GBU_12" }); M.run(5)
+    eq(#rows("kill"), 1, "kills"); eq(#rows("duplicate_kill"), 1, "repeats")
+    local again = target("tank"); M.event("S_EVENT_BIRTH", again)
+    die(again, p, { weapon_name = "GBU_12" }); eq(#rows("kill"), 2, "kills after it spawned again")
+end)
+test("a player who was shot down is named, also when DCS has already dropped the name", function()
+    load_kill_log()
+    local v = spawn("F-16C_50", MOB)
+    local ai = target("mig", "MiG-29S", { Planes = true }, 0)
+    v.player = nil; die(v, ai, { weapon_name = "R-73" })
+    local k = one_kill(); eq(k.target_player, "Pilot", "target player"); eq(k.killer_player, nil, "killer player"); eq(k.weapon, "R-73", "weapon")
+end)
+test("weapon factors are recorded but leave the score alone until they are turned on", function()
+    load_kill_log()
+    local p, t = spawn("F-16C_50", MOB), target("tank")
+    M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M_61" })
+    die(t, p, { weapon_name = "M_61" })
+    local k = one_kill()
+    eq(score(), 10, "score"); eq(k.points, "10", "points"); eq(k.factor, "1.5", "factor"); eq(k.proposed_points, "15", "proposed")
+end)
+for _, playerScoreFirst in ipairs({ true, false }) do
+    test("weapon factors change the score when on, with " .. (playerScoreFirst and "cfxPlayerScore" or "killLog") .. " loaded first", function()
+        load_kill_log({ applyFactors = "yes" }, playerScoreFirst)
+        local p, t = spawn("F-16C_50", MOB), target("tank")
+        M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M_61" })
+        die(t, p, { weapon_name = "M_61" })
+        eq(score(), 15, "score"); eq(one_kill().points, "15", "points")
+        die(target("tank2"), p, {}); eq(score(), 30, "score after a kill worked out from the gun")
+    end)
+end
+test("friendly fire costs the same whatever the weapon", function()
+    load_kill_log({ applyFactors = "yes" })
+    local p, t = spawn("F-16C_50", MOB), target("own"); t.group.side = 2
+    die(t, p, { weapon = M.weapon("weapons.shells.M61_20_HE", SHELL) })
+    eq(score(), -20, "score"); eq(one_kill().friendly, "true", "friendly")
+end)
+test("a value for one weapon wins over its kind", function()
+    load_kill_log({ applyFactors = "yes" }); killPointsData.weapons.AGM_114K = { armor = 3 }
+    local p = spawn("AH-64D_BLK_II", MOB)
+    die(target("tank"), p, { weapon = M.weapon("weapons.missiles.AGM_114K", HELLFIRE) }); eq(score(), 30, "score")
+end)
+test("AI shots are left out unless asked for, and AI kills are kept", function()
+    load_kill_log()
+    local a, b = target("red"), M.addGroup({ name = "blue", side = 2, x = 0, z = 0 }).units[1]
+    M.combat("S_EVENT_SHOT", a, { weapon = M.weapon("weapons.missiles.AIM_9M", SIDEWINDER, b) })
+    die(b, a, { weapon_name = "AIM-9M" })
+    eq(#rows("shot"), 0, "shots"); eq(#rows("kill"), 1, "kills")
+end)
+test("without file access nothing is written, and weapon scoring still works", function()
+    lfs = nil
+    world_with({ M.zone("killLogConfig", 0, 0, { applyFactors = "yes" }) })
+    M.load("dcsCommon", "cfxZones", "cfxMX", "bank", "cfxScoreTable", "killPoints", "killLog", "cfxPlayerScore"); M.run(2); set_score(0)
+    local p = spawn("F-16C_50", MOB); M.combat("S_EVENT_SHOOTING_START", p, { weapon_name = "M_61" })
+    die(target("tank"), p, { weapon_name = "M_61" })
+    eq(killLog.path, nil, "file"); eq(#killLog.queue, 0, "queued rows"); eq(score(), 15, "score")
+end)
+test("events with missing objects cause no errors", function()
+    load_kill_log()
+    for _, id in ipairs({ "SHOT", "HIT", "KILL", "SHOOTING_START", "SHOOTING_END", "UNIT_LOST", "BIRTH", "TAKEOFF" }) do
+        killLog:onEvent({ id = world.event["S_EVENT_" .. id] })
+        killLog:onEvent({ id = world.event["S_EVENT_" .. id], initiator = {}, target = {}, weapon = {} })
+    end
+    M.run(5); eq(next(killLog.failed), nil, "errors")
+end)
+test("a kill reported twice scores once, in either order, until the unit spawns again", function()
+    load_score_scripts(); set_score(0)
+    local p, t = spawn("F-16C_50", MOB), target("tank")
+    M.combat("S_EVENT_HIT", p, { target = t })
+    M.combat("S_EVENT_UNIT_LOST", t); eq(score(), 10, "score after unit lost")
+    M.combat("S_EVENT_KILL", p, { target = t }); eq(score(), 10, "score after the kill event")
+    M.run(20); M.combat("S_EVENT_KILL", p, { target = t }); eq(score(), 10, "score after the wreck lands")
+    local again = target("tank"); M.event("S_EVENT_BIRTH", again)
+    M.combat("S_EVENT_KILL", p, { target = again }); eq(score(), 20, "score after killing a new unit")
+end)
+-- Landing: DCS sent runway touch, then the landing 22 seconds later (31 Dec 2026)
+local function load_landing(deferred, extra)
+    M.useFakeFiles(); M.dirs["SG\\Logs"] = true
+    local config = { landing = 10, deferred = deferred and "yes" or "no" }
+    for k, v in pairs(extra or {}) do config[k] = v end
+    world_with({ M.zone("playerScoreConfig", 0, 0, config),
+                 M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
+    M.load("dcsCommon", "cfxZones", "cfxMX", "bank", "cfxScoreTable", "killPoints", "killLog", "cfxPlayerScore")
+    M.run(2); set_score(0)
+    local p = spawn("F-16C_50", MOB); M.run(20)
+    return p
+end
+local function leave(p) M.event("S_EVENT_RUNWAY_TAKEOFF", p); M.run(3); M.event("S_EVENT_TAKEOFF", p) end
+local function touch_and_land(p) M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(22); M.event("S_EVENT_LAND", p); M.run(15) end
+for _, deferred in ipairs({ false, true }) do
+    test("a landing is awarded once per flight" .. (deferred and ", with points paid on landing" or ""), function()
+        local p = load_landing(deferred)
+        leave(p); M.run(300); touch_and_land(p); eq(score(), 10, "score after the first flight")
+        M.event("S_EVENT_LAND", p); M.run(15); eq(score(), 10, "score after one more landing event")
+        leave(p); M.run(300); touch_and_land(p); eq(score(), 20, "score after the second flight")
+        local n = { takeoff = 0, land = 0, spawn = 0 }
+        for _, r in ipairs(rows("flight")) do n[r.what] = n[r.what] + 1 end
+        eq(n.takeoff, 2, "takeoff rows"); eq(n.land, 2, "landing rows")
+    end)
+end
+test("a bounce is part of the same landing", function()
+    local p = load_landing()
+    leave(p); M.run(300)
+    M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(1); M.event("S_EVENT_RUNWAY_TAKEOFF", p); M.run(2)
+    touch_and_land(p); eq(score(), 10, "score")
+end)
+test("a new aircraft gets its own landing award", function()
+    local p = load_landing(); leave(p); M.run(300); touch_and_land(p)
+    local q = spawn("UH-1H", MOB); M.run(20); leave(q); M.run(300); touch_and_land(q); eq(score(), 20, "score")
+end)
+--- The landing messages so far
+local function reports()
+    local r = {}
+    for _, m in ipairs(M.messages) do if m:find("landed safely", 1, true) or m:find("Landed safely", 1, true) or m:find("Safe Return", 1, true) then r[#r + 1] = m end end
+    return r
+end
+local function has(text, ...) for _, want in ipairs({ ... }) do eq(text:find(want, 1, true) ~= nil, true, "'" .. want .. "' in: " .. text) end end
+--- A flight with a kill, on a server with refunds and the safe return bonus
+local function full_flight(kind, scoreFirst)
+    local p
+    M.useFakeFiles()
+    world_with({ M.zone("playerScoreConfig", 0, 0, { landing = 10, deferred = "yes", score2finance = 2, reportCoalition = "yes" }),
+                 M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
+    M.load("dcsCommon", "cfxZones", "persistence", "cfxMX", "bank", "cfxOwnedZones_modified")
+    if scoreFirst then M.load("cfxScoreTable", "cfxPlayerScore", "bankPenalties", "armamentCost")
+    else M.load("bankPenalties", "armamentCost", "cfxScoreTable", "cfxPlayerScore") end
+    armamentCost.aircraftCosts.modernMultirolePlane = 400 -- the amounts below don't depend on the mission's fee
+    M.addGroup({ name = "holder", side = 2, x = MOB[1], z = MOB[2], count = 4 }); M.run(2); set_score(1000)
+    p = spawn(kind or "F-16C_50", MOB); M.run(20); takeoff(p); M.run(100)
+    for i = 1, 2 do die(target("truck" .. i, "Ural-375", { Trucks = true }), p, { weapon_name = "GBU_12" }) end
+    bank.addFunds(2, 20000 - select(2, bank.getBalance(2)))
+    return p
+end
+local function touchdown(p) M.event("S_EVENT_RUNWAY_TOUCH", p) end
+local function landing(p) M.event("S_EVENT_LAND", p, M.front) end
+for _, scoreFirst in ipairs({ true, false }) do
+    test("one landing message has the points, refund, bonus and final numbers, with cfxPlayerScore loaded " .. (scoreFirst and "first" or "last"), function()
+        local p = full_flight(nil, scoreFirst)
+        eq(score(), 600, "score in the air")
+        touchdown(p); M.run(24); eq(#reports(), 0, "messages before the landing event"); eq(score(), 630, "points are paid before the message")
+        landing(p); M.run(90)
+        eq(#reports(), 1, "landing messages"); eq(score(), 1030, "score")
+        has(reports()[1], "Pilot landed safely.", "Points earned: 30", "Confirmed kills: 2 Ural-375", "Points refunded: 400 (aircraft 400)",
+            "Pilot's score now: 1,030", "Blue earned: §70 (§60 for the points, §10 safe return bonus)", "Blue's bank balance now: §20,070")
+        eq(select(2, bank.getBalance(2)), 20070, "bank")
+    end)
+end
+test("a landing event soon after the touchdown still gives one message, after the points", function()
+    local p = full_flight(); touchdown(p); M.run(3); landing(p); M.run(5); eq(#reports(), 0, "messages before the points")
+    M.run(60); eq(#reports(), 1, "messages"); has(reports()[1], "score now: 1,030", "balance now: §20,070")
+end)
+test("without a bonus or a touchdown event a helicopter still gets one message", function()
+    local p = full_flight("UH-1H"); landing(p); M.run(90)
+    eq(#reports(), 1, "messages"); has(reports()[1], "Points refunded", "Blue earned: §60 (§60 for the points)"); eq(reports()[1]:find("bonus"), nil, "bonus")
+end)
+test("if the landing event never comes, the message comes after a minute, and a late refund is still told", function()
+    local p = full_flight(); touchdown(p); M.run(58); eq(#reports(), 0, "messages"); M.run(4); eq(#reports(), 1, "messages after a minute")
+    has(reports()[1], "Points earned: 30", "score now: 630"); eq(reports()[1]:find("refunded"), nil, "refund")
+    landing(p); M.run(70); eq(#reports(), 2, "messages after the late event"); has(reports()[2], "Points refunded: 400", "score now: 1,030", "§10 safe return bonus")
+end)
+test("a player with no refund, bonus or kills still gets the message", function()
+    local p = load_landing(true); leave(p); M.run(300); touch_and_land(p); eq(#reports(), 1, "messages"); has(reports()[1], "Points earned: 10", "score now: 10")
+end)
+test("a touch and go gives no landing message", function()
+    local p = full_flight(); touchdown(p); M.run(2); M.event("S_EVENT_RUNWAY_TAKEOFF", p); p.inAir = function() return true end
+    M.run(120); eq(#reports(), 0, "messages"); eq(next(cfxPlayerScore.landingReports), nil, "waiting reports")
+end)
+test("refund and bonus keep their own messages without cfxPlayerScore's report", function()
+    local p = full_flight(); cfxPlayerScore.addToLandingReport = nil
+    landing(p); M.run(1); eq(M.said("Landed safely: +400"), true, "refund message"); eq(M.said("Safe Return! Pilot"), true, "bonus message")
+end)
+test("numbers are easy to read", function()
+    load_score_scripts()
+    for n, want in pairs({ [0] = "0", [999] = "999", [1000] = "1,000", [-1234567] = "-1,234,567" }) do eq(cfxPlayerScore.number2text(n), want, "number") end
+end)
+test("no message uses a character that DCS cannot show", function()
+    for _, path in ipairs({ "Scripts/DML/bankPenalties.lua", "Scripts/DML/armamentCost.lua", "Scripts/CTLD & Menus/cfxPlayerScore.lua", "Scripts/DML/killLog.lua" }) do
+        for line in io.lines(path) do
+            local code = line:gsub("%-%-.*", "")
+            eq(code:find("[\240-\247]") or code:find("\226[\154\157]"), nil, path .. ": " .. line)
+        end
+    end
+end)
+test("the second landing event still pays points the first one could not", function()
+    local p = load_landing(true); leave(p); M.run(300)
+    die(target("tank"), p, { weapon_name = "GBU_12" }); eq(score(), 0, "score in the air")
+    p.inAir = function() return true end
+    M.event("S_EVENT_RUNWAY_TOUCH", p); M.run(12); eq(score(), 0, "score while bouncing")
+    p.inAir = nil; M.event("S_EVENT_LAND", p); M.run(15); eq(score(), 20, "score after landing")
+end)
+test("warehouse stock is written in full once, then only what changed, down to zero", function()
+    load_kill_log()
+    local function raw() killLog.flush(); local r = {}; for l in M.content[killLog.path]:gmatch("[^\n]+") do if l:find('"kind":"stock"', 1, true) then r[#r + 1] = l end end; return r end
+    local function inv(aim, fuel) return { weapon = { ["weapons.missiles.AIM_120C"] = aim, ["weapons.bombs.Mk_82"] = 50 }, aircraft = { ["F-16C_50"] = 4 }, liquids = { [0] = fuel } } end
+    killLog.recordStock({ Batumi = inv(10, 1000.2), Senaki = inv(10, 5) })
+    killLog.recordStock({ Batumi = inv(10, 1000.4), Senaki = inv(10, 5) })
+    local r = raw(); eq(#r, 2, "lines after two equal reads")
+    has(r[1], '"base":"Batumi"', '"full":true', '"weapons.missiles.AIM_120C":10', '"F-16C_50":4', '"jet fuel":1000')
+    killLog.recordStock({ Batumi = inv(8, 900), Senaki = inv(nil, 5) }) -- Senaki has run out
+    r = raw(); eq(#r, 4, "lines after a change at both")
+    has(r[3], '"full":false', '"weapons.missiles.AIM_120C":8', '"jet fuel":900'); eq(r[3]:find("Mk_82"), nil, "unchanged item")
+    has(r[4], '"weapons.missiles.AIM_120C":0')
+    killLog.recordStock({ Batumi = inv(8, 900), Senaki = inv(nil, 5) }); eq(#raw(), 4, "lines once it stays at zero")
+    killLog.recordStock({ Batumi = "x", Senaki = {} }); eq(next(killLog.failed), nil, "errors")
+end)
+test("unlimited stock is left out", function()
+    load_kill_log(); SWS = { unlimited = { aircraft = true, liquids = true } }
+    killLog.recordStock({ Batumi = { weapon = { Mk_82 = 5 }, aircraft = { ["F-16C_50"] = 4 }, liquids = { [0] = 900 } } })
+    killLog.flush(); local s = M.content[killLog.path]
+    has(s, '"Mk_82":5'); eq(s:find("F-16C_50", 1, true), nil, "aircraft"); eq(s:find('"fuel"', 1, true), nil, "fuel"); eq(next(killLog.failed), nil, "errors")
+end)
+test("cfxPlayerScore scores as before without killLog", function()
+    load_score_scripts(); set_score(0)
+    die(target("tank"), spawn("F-16C_50", MOB), { weapon_name = "M_61" }); eq(score(), 10, "score")
+end)
+
 -- ---- runner ----------------------------------------------------------------------------------
 if arg[1] then
     M = dofile("tests/mock_dcs.lua")

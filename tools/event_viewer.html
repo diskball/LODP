@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LODP kill database</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f3;--panel:#fff;--ink:#1d231f;--soft:#59635c;--line:#d9ddd6;--accent:#2f6b4f;--mark:#e9f1ec;--red:#b3261e;--blue:#1f5fa8;--warn:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--bg:#151917;--panel:#1d2320;--ink:#e6eae6;--soft:#9ca8a0;--line:#343c37;--accent:#7cc7a0;--mark:#26332c;--red:#ff9a90;--blue:#8dbdf5;--warn:#e8b75a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1400px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:14px}
+h1{font-size:22px;margin:0}
+#status{color:var(--soft);font-size:13px}#status.bad{color:var(--red)}
+nav{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;color:var(--soft);font:inherit;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+form{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:14px 0}
+label{display:grid;gap:3px;font-size:13px;color:var(--soft)}
+label.check{display:flex;gap:6px;align-items:center;padding:7px 0;color:var(--ink);font-size:14px}
+select,.plain{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:240px}
+.plain{cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#count{margin:0 0 8px;color:var(--soft);font-size:14px}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+th{font-size:13px;color:var(--soft);font-weight:600}
+tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.row{cursor:pointer}tr.row:hover,tr.open{background:var(--mark)}
+.more{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:0;text-align:left}
+.s1{color:var(--red)}.s2{color:var(--blue)}.sub{color:var(--soft);font-size:13px}.warn{color:var(--warn)}
+dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 20px;margin:4px 0;white-space:normal}
+dt{font-size:12px;color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+.empty{padding:28px 16px;color:var(--soft)}
+#next{margin-top:12px}
+</style></head><body><main>
+<header><h1>LODP kill database</h1><span id="status" role="status">Loading</span></header>
+<nav role="tablist" id="tabs"></nav>
+<form id="filters">
+<label>Player<select name="player"></select></label>
+<label>Weapon<select name="weapon"></select></label>
+<label>Target<select name="target"></select></label>
+<label>Base<select name="base"></select></label>
+<label>Type<select name="type"><option value="weapon">Weapons</option><option value="aircraft">Aircraft</option><option value="fuel">Fuel</option><option value="">All</option></select></label>
+<label>Item<select name="goods"></select></label>
+<label>Mission run<select name="session"></select></label>
+<label class="check"><input type="checkbox" name="people" checked>Only with players</label>
+<label class="check"><input type="checkbox" name="starts">Include amounts found at mission start</label>
+<button type="button" class="plain" id="clear">Clear filters</button>
+</form>
+<p id="count"></p>
+<div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table><div class="empty" id="empty" hidden></div></div>
+<button type="button" class="plain" id="next" hidden>Show more</button>
+</main><script>
+"use strict";
+const $ = id => document.getElementById(id), form = $("filters");
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const SIDE = {0: "Neutral", 1: "Red", 2: "Blue"};
+const SOURCE = {kill: "Named by DCS", hit: "From the last hit", shot_at_target: "Worked out from the missile fired at it", only_weapon: "Worked out: only weapon used", none: "Weapon unknown"};
+const CREDIT = {kill_event: "Kill reported by DCS", last_hit: "Last one to hit it", unknown_killer: "Killer not known"};
+const KIND = {air_defence: "air defence", bomb_unguided: "unguided bomb", bomb_guided: "guided bomb", missile_ground: "air-to-ground missile", missile_antiradar: "anti-radar missile", missile_standoff: "cruise or anti-ship missile", missile_air_ir: "heat-seeking missile", missile_air_radar: "radar-guided missile", sam: "surface-to-air missile"};
+const WHAT = {takeoff: "Takeoff", land: "Landing", spawn: "Entered aircraft", crash: "Crash", eject: "Ejected", pilot_dead: "Pilot killed"};
+const LABEL = {t: "mission seconds", clock: "time", seq: "event number", session: "mission run", session_id: "mission run number", weapon_raw: "name DCS gave", proposed_points: "points with weapon factors", awards: "times points were given"};
+const word = v => v == null ? null : KIND[v] || String(v);
+const when = c => c ? new Date(c * 1000).toLocaleString([], {dateStyle: "short", timeStyle: "medium"}) : "";
+const num = v => v == null ? "" : Number(v).toLocaleString([], {maximumFractionDigits: 2});
+
+function who(p, r) {
+  const d = el("div"), name = r[p + "_player"], type = r[p + "_type"];
+  d.append(el("div", name || (type ? (p === "killer" ? "AI" : type) : r[p + "_unit"] || (p === "killer" ? "Unknown" : "")), "s" + r[p + "_side"]));
+  const sub = name || p === "killer" ? type : word(r[p + "_class"]);
+  if (sub) d.append(el("div", sub, "sub"));
+  return d;
+}
+const item = v => v.replace(/^weapons\.[^.]+\./, "");
+const amount = (r, v) => num(v) + (r.kind === "fuel" ? " kg" : "");
+function weapon(r) {
+  const d = el("div");
+  d.append(el("div", r.weapon || "unknown", r.weapon === "unknown" ? "warn" : ""));
+  if (r.weapon_class && !["unknown", "other"].includes(r.weapon_class)) d.append(el("div", word(r.weapon_class), "sub"));
+  return d;
+}
+const time = ["Time", r => when(r.clock)], killer = label => [label, r => who("killer", r)], target = ["Target", r => who("target", r)], arm = ["Weapon", weapon];
+const points = [["Points", r => num(r.points), 1], ["With weapon factors", r => num(r.proposed_points), 1]];
+const TABS = {
+  kills: ["Kills", [time, killer("Attacker"), arm, target, ...points, ["Notes", r => [r.friendly ? "Friendly fire" : "", r.weapon_source === "kill" ? "" : SOURCE[r.weapon_source], r.credit === "kill_event" ? "" : CREDIT[r.credit]].filter(Boolean).join(", ")]]],
+  summary: ["Totals", [["Player", r => r.killer_player], ["Weapon", r => r.weapon], ["Target", r => r.target_type], ["Kills", r => num(r.kills), 1], ...points]],
+  hits: ["Hits", [time, killer("Attacker"), arm, target, ["Hits", r => num(r.hits), 1]]],
+  shots: ["Shots", [time, killer("Attacker"), arm, ["Fired at", r => who("target", r)]]],
+  flights: ["Flights", [time, ["Player", r => r.player], ["Event", r => WHAT[r.what] || r.what], ["Place", r => r.place]]],
+  other: ["Other events", [time, ["Event", r => (r.kind || "").replace(/_/g, " ")], ["Player", r => r.player]]],
+  stock: ["Stock now", [["Base", r => r.base], ["Item", r => item(r.item)], ["Type", r => r.kind], ["Amount", r => amount(r, r.amount), 1], ["Last change", r => when(r.clock)]]],
+  changes: ["Stock changes", [time, ["Base", r => r.base], ["Item", r => item(r.item)], ["Before", r => r.before == null ? "" : amount(r, r.before), 1], ["After", r => amount(r, r.amount), 1],
+    ["Change", r => r.before == null ? "" : (r.amount > r.before ? "+" : "") + num(r.amount - r.before), 1], ["Notes", r => r.at_start ? "Found at mission start" : ""]]],
+  sessions: ["Mission runs", [["Started", r => when(r.started)], ["Ended", r => when(r.ended) || "Running, or stopped without an end"], ["Map", r => r.theatre], ["Kills", r => num(r.kills), 1], ["Hits", r => num(r.hits), 1], ["Shots", r => num(r.shots), 1], ["Other events", r => num(r.other_events), 1]]],
+};
+const USES = {flights: ["player", "session"], other: ["player", "session", "people"], sessions: [], stock: ["base", "type", "goods"], changes: ["base", "type", "goods", "session", "starts"], summary: ["player", "weapon", "target", "session"]};
+let tab = "kills", limit = 200, open = null, last = "", turn = 0;
+
+for (const [id, [label]] of Object.entries(TABS)) {
+  const b = el("button", label); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.tab = id;
+  b.addEventListener("click", () => { tab = id; reset(); });
+  $("tabs").append(b);
+}
+function reset() { limit = 200; open = null; last = ""; load(); }
+
+function detail(r) {
+  const dl = el("dl"), all = {...r};
+  if (all.data) { try { Object.assign(all, JSON.parse(all.data)); delete all.data; } catch { } }
+  for (const [k, v] of Object.entries(all)) {
+    if (v == null || v === "") continue;
+    const d = el("div"); d.append(el("dt", LABEL[k] || k.replace(/_/g, " ")));
+    d.append(el("dd", k.endsWith("_side") ? SIDE[v] || v : ["clock", "started", "ended"].includes(k) ? when(v) : k === "friendly" ? (v ? "yes" : "no")
+      : k === "weapon_source" ? SOURCE[v] || v : k === "credit" ? CREDIT[v] || v : v));
+    dl.append(d);
+  }
+  return dl;
+}
+function draw(data) {
+  const cols = TABS[tab][1], history = tab === "stock", expand = tab !== "summary", focused = document.activeElement?.dataset?.key;
+  const tr = el("tr");
+  for (const [label, , right] of cols) tr.append(el("th", label, right ? "num" : ""));
+  if (expand) tr.append(el("th", history ? "Over time" : "Details"));
+  $("head").replaceChildren(tr);
+  const out = [];
+  for (const r of data.rows) {
+    const key = r.base ? [r.base, r.kind, r.item, tab === "changes" ? r.session_id + "-" + r.seq : ""].join("|") : `${r.session_id ?? "s"}-${r.seq ?? r.id}`, isOpen = expand && open === key, line = el("tr", null, expand && !history ? "row" + (isOpen ? " open" : "") : "");
+    for (const [, get, right] of cols) { const td = el("td", null, right ? "num" : ""), v = get(r); td.append(v instanceof Node ? v : document.createTextNode(v ?? "")); line.append(td); }
+    if (expand) {
+      const td = el("td"), b = el("button", isOpen ? "Hide" : history ? "History" : "Show all", "more"); b.type = "button"; b.dataset.key = key; b.setAttribute("aria-expanded", isOpen); td.append(b); line.append(td);
+      line.addEventListener("click", () => { if (String(getSelection()) || history) return; open = isOpen ? null : key; draw(data); });
+    }
+    if (history) line.querySelector(".more").addEventListener("click", () => showHistory(r));
+    out.push(line);
+    if (isOpen) { const x = el("tr", null, "open"), td = el("td"); td.colSpan = cols.length + 1; td.append(detail(r)); x.append(td); out.push(x); }
+  }
+  $("body").replaceChildren(...out);
+  if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  const none = !data.rows.length;
+  $("empty").hidden = !none; $("head").hidden = none;
+  $("empty").textContent = ["stock", "changes"].includes(tab) ? "Nothing recorded for these filters yet. Unlimited stock is not listed." : "Nothing here for these filters yet.";
+  $("count").textContent = none ? "" : data.rows.length < data.total ? `Newest ${num(data.rows.length)} of ${num(data.total)}` : `${num(data.total)} ${data.total === 1 ? "row" : "rows"}`;
+  $("next").hidden = data.rows.length >= data.total || limit >= 5000;
+}
+function showHistory(r) {
+  form.elements.base.value = r.base; form.elements.type.value = r.kind; form.elements.goods.value = r.item;
+  form.elements.session.value = ""; form.elements.starts.checked = true;
+  tab = "changes"; reset();
+}
+function fill(name, values) {
+  const s = form.elements[name], had = s.value, list = [["", "All"], ...values], sig = JSON.stringify(list);
+  if (s.dataset.sig === sig) return;
+  s.dataset.sig = sig;
+  s.replaceChildren(...list.map(([v, t]) => { const o = el("option", t); o.value = v; return o; }));
+  s.value = had; if (s.selectedIndex < 0) s.value = "";
+}
+async function get(path) {
+  const r = await fetch(path), data = await r.json();
+  if (!r.ok) throw new Error(data.error || "The page got no answer.");
+  return data;
+}
+async function load() {
+  const mine = ++turn;
+  for (const b of $("tabs").children) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  const uses = USES[tab] || ["player", "weapon", "target", "session", "people"], q = new URLSearchParams({limit});
+  for (const f of form.elements) if (f.name) {
+    f.closest("label").hidden = !uses.includes(f.name);
+    const v = f.type === "checkbox" ? (f.checked ? "1" : "") : f.value;
+    if (uses.includes(f.name) && v) q.set(f.name, v);
+  }
+  $("clear").hidden = !uses.length;
+  try {
+    const [o, data] = await Promise.all([get("/api/options"), get(`/api/${tab}?${q}`)]);
+    if (mine !== turn) return;
+    for (const n of ["player", "weapon", "target"]) fill(n, o[n].map(v => [v, v]));
+    fill("base", o.base.map(v => [v, v]));
+    const type = form.elements.type.value;
+    fill("goods", o.item.filter(v => !type || v.kind === type).map(v => [v.item, item(v.item)]));
+    fill("session", o.session.map(s => [String(s.id), when(s.started) || s.name]));
+    const now = tab + JSON.stringify(data);
+    if (now !== last) { last = now; draw(data); }
+    $("status").className = ""; $("status").textContent = "Up to date at " + new Date().toLocaleTimeString();
+  } catch (e) {
+    if (mine !== turn) return;
+    $("status").className = "bad";
+    $("status").textContent = e instanceof TypeError ? "Not connected. Start start_event_viewer.bat again." : e.message;
+  }
+}
+form.addEventListener("change", e => { if (e.target.name === "type") form.elements.goods.value = ""; reset(); });
+form.addEventListener("submit", e => e.preventDefault());
+$("clear").addEventListener("click", () => { form.reset(); for (const n of ["player", "weapon", "target", "session", "base", "goods"]) form.elements[n].value = ""; reset(); });
+$("next").addEventListener("click", () => { limit = Math.min(limit * 5, 5000); load(); });
+(async function tick() { if (!document.hidden) await load(); setTimeout(tick, 2000); })();
+</script></body></html>

@@ -1,5 +1,5 @@
 cfxPlayerScore = {}
-cfxPlayerScore.version = "5.3.0"
+cfxPlayerScore.version = "5.6.0"
 cfxPlayerScore.name = "cfxPlayerScore" -- compatibility with flag bangers
 cfxPlayerScore.firstSave = true -- to force overwrite 
 --[[-- VERSION HISTORY
@@ -24,6 +24,11 @@ cfxPlayerScore.firstSave = true -- to force overwrite
     5.3.0 - callbacks 
           - updateScoreForPlayer() supports reason and data 
           - invokeCB when scoring 
+    5.4.0 - points can depend on the weapon, through killLog
+          - a kill that DCS reports twice scores once 
+    5.5.0 - one landing award per flight 
+          - landing message tells points, money and bank balance apart 
+    5.6.0 - one landing report, with refund and safe return bonus 
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
           to faction now, reverse invocation direction with PlayerScore
@@ -605,8 +610,8 @@ function cfxPlayerScore.scoreTextForAllPlayers(ranked)
     end
     if dcsCommon.getSizeOfTable(theScores) < 1 then theText = theText .. "  (No score yet)\n" end
     if cfxPlayerScore.reportCoalition then 
-        theText = theText .. "\nRED  total: " .. cfxPlayerScore.coalitionScore[1]
-        theText = theText .. "\nBLUE total: " .. cfxPlayerScore.coalitionScore[2]
+        theText = theText .. "\nPoints scored by RED: " .. cfxPlayerScore.coalitionScore[1]
+        theText = theText .. "\nPoints scored by BLUE: " .. cfxPlayerScore.coalitionScore[2]
     end
     return theText
 end
@@ -730,10 +735,30 @@ function cfxPlayerScore.killDetected(theEvent)
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter kill detected", 30)     end 
     local killer = theEvent.initiator
     local victim = theEvent.target
-    cfxPlayerScore.processKill(killer, victim) 
+    cfxPlayerScore.processKill(killer, victim, theEvent) 
 end
 
-function cfxPlayerScore.processKill(killer, victim)
+-- killLog works out the weapon and can change the points for it 
+function cfxPlayerScore.weaponScore(killer, victim, score, theEvent)
+    if killLog and killLog.weaponScore then return killLog.weaponScore(killer, victim, score, theEvent) end 
+    return score 
+end
+
+-- DCS can report one kill more than once: unit lost before kill, or a second 
+-- kill when the wreck hits the ground. Only the first one scores 
+cfxPlayerScore.scoredKills = {} -- [victim name] = time 
+cfxPlayerScore.repeatWindow = 120 -- seconds 
+function cfxPlayerScore.isRepeatedKill(victim)
+    local name = victim.getName and victim:getName()
+    if not name then return false end 
+    local now, last = timer.getTime(), cfxPlayerScore.scoredKills[name]
+    if last and now - last < cfxPlayerScore.repeatWindow then return true end 
+    cfxPlayerScore.scoredKills[name] = now 
+    return false 
+end
+
+function cfxPlayerScore.processKill(killer, victim, theEvent)
+    if cfxPlayerScore.isRepeatedKill(victim) then return end 
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter process kill", 30) end 
     local killerName = killer:getPlayerName()
     if not killerName then killerName = "<nil>" end
@@ -752,6 +777,7 @@ function cfxPlayerScore.processKill(killer, victim)
         local staticScore = cfxPlayerScore.object2score(victim, killSide)
         if staticScore > 0 then 
             trigger.action.outSoundForCoalition(killSide, cfxPlayerScore.scoreSound)
+            staticScore = cfxPlayerScore.weaponScore(killer, victim, staticScore, theEvent)
             cfxPlayerScore.awardScoreTo(killSide, staticScore, killerName, nil)
             cfxPlayerScore.checkKillFeat(killerName, killer, victim, false)
         end
@@ -793,7 +819,7 @@ function cfxPlayerScore.processKill(killer, victim)
             else 
                 trigger.action.outSoundForCoalition(killSide, cfxPlayerScore.scoreSound)
             end
-            staticScore = scoreMod * staticScore
+            staticScore = cfxPlayerScore.weaponScore(killer, victim, scoreMod * staticScore, theEvent)
             cfxPlayerScore.logKillForPlayer(killerName, victim)
             cfxPlayerScore.awardScoreTo(killSide, staticScore, killerName, nil)
         else 
@@ -856,7 +882,7 @@ function cfxPlayerScore.processKill(killer, victim)
     if cfxPlayerScore.isNamedUnit(victim) then 
         if cfxPlayerScore.announcer then trigger.action.outTextForCoalition(killSide, killerName .. " reports killing strategic unit '" .. victim:getName() .. "'", 30) end 
     end
-    local totalScore = unitScore * scoreMod
+    local totalScore = cfxPlayerScore.weaponScore(killer, victim, unitScore * scoreMod, theEvent)
     -- if the score is negative, awardScoreTo will automatically
     -- make it immediate, else depending on deferred 
     cfxPlayerScore.awardScoreTo(killSide, totalScore, killerName, pk)
@@ -869,6 +895,19 @@ function cfxPlayerScore.processKill(killer, victim)
     if victim.getName and victim:getName() then cfxPlayerScore.damaged[victim:getName()] = nil end
 end
 
+-- One flight can bring several landing events: runway touch, landing, bounces.
+-- Returns true for the first one of a flight 
+cfxPlayerScore.tookOff = {} -- [unit name] = time, nil once landed 
+cfxPlayerScore.hasLanded = {} -- [unit name] = true after the first landing 
+cfxPlayerScore.repeatedLanding = false 
+function cfxPlayerScore.isNewLanding(uName)
+    local since, landedBefore = cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName]
+    cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName] = nil, true 
+    -- a hop shorter than the landing delay is a bounce 
+    if since then return timer.getTime() - since >= cfxPlayerScore.delayBetweenLandings end 
+    return not landedBefore -- air start, or DCS did not report the takeoff 
+end
+
 function cfxPlayerScore.handlePlayerLanding(theEvent)
     local thePlayerUnit = theEvent.initiator
     local theLoc = thePlayerUnit:getPoint()     
@@ -879,7 +918,10 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
     -- see if a feat is available for this landing 
     local landingFeats = cfxPlayerScore.featsForLocation(playerName, theLoc, playerSide,"LANDING")    
     -- check if landing is awardable
-    if cfxPlayerScore.landing > 0 or #landingFeats > 0 then 
+    -- DCS reports the touchdown and then the landing: award only the first, 
+    -- but let the second one claim pending scores in case the first could not 
+    local repeated = cfxPlayerScore.repeatedLanding
+    if not repeated and (cfxPlayerScore.landing > 0 or #landingFeats > 0) then 
         -- yes, landings are awarded a score. do it
         desc = "Landed"
         if #landingFeats > 0 then 
@@ -894,6 +936,13 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
         end 
         cfxPlayerScore.updateScoreForPlayer(playerName, cfxPlayerScore.landing, "LAND", nil)
         cfxPlayerScore.logFeatForPlayer(playerName, desc, playerSide)
+        if cfxPlayerScore.landing > 0 and not cfxPlayerScore.isDeferred(playerName) then -- paid at once 
+            local report = cfxPlayerScore.landingReport(playerName, playerSide)
+            report.points, report.show = report.points + cfxPlayerScore.landing, true 
+            if bank and not cfxPlayerScore.bankOnLanding then 
+                report.money = report.money + cfxPlayerScore.landing * cfxPlayerScore.score2finance 
+            end 
+        end 
         theScore = cfxPlayerScore.getPlayerScore(playerName) -- re-read after write
         if cfxPlayerScore.verbose then trigger.action.outText("Landing feat awarded/queued for <" .. playerName .. ">", 30) end
     end
@@ -918,6 +967,7 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
     -- only continue if there is anything to award 
     local killSize = dcsCommon.getSizeOfTable(theScore.killQueue)
     local featSize = dcsCommon.getSizeOfTable(theScore.featQueue)
+    if repeated and killSize < 1 and featSize < 1 and theScore.scoreaccu < 1 then return end -- all claimed 
     if cfxPlayerScore.verbose then trigger.action.outText("+++pScr: prepping deferred score for <" .. playerName ..">", 30) end
     
     -- see if player landed in a scoreSafe zone 
@@ -945,13 +995,104 @@ function cfxPlayerScore.handlePlayerLanding(theEvent)
         return 
     end 
     
-    trigger.action.outTextForUnit(uid, playerName .. ", please wait in safe zone to claim pending score/feats (" .. cfxPlayerScore.delayAfterLanding .. " seconds).", 30)
+    trigger.action.outTextForUnit(uid, playerName .. ", please stay in the safe zone until your landing report appears, or you may lose points and refunds.", 30)
     local unitName = theUnit:getName()
     local args = {playerName, unitName}
+    local report = cfxPlayerScore.landingReport(playerName, coa)
+    report.pending = report.pending + 1 
     timer.scheduleFunction(cfxPlayerScore.scheduledAward, args, timer.getTime() + cfxPlayerScore.delayAfterLanding)
 end
 
+-- 20850 -> "20,850" 
+function cfxPlayerScore.number2text(n)
+    local text, count = string.format("%.0f", n), nil
+    repeat text, count = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2") until count == 0 
+    return text 
+end
+
+--
+-- LANDING REPORT: one message for everything a landing brings.
+-- Points are paid after the touchdown. The refund (armamentCost) and the safe 
+-- return bonus (bankPenalties) come with DCS's landing event, which can be half 
+-- a minute later. The message waits for all of them, but not forever 
+--
+cfxPlayerScore.landingReports = {} -- [player name] = report 
+cfxPlayerScore.reportTimeout = 60 -- seconds to wait for the landing event 
+function cfxPlayerScore.landingReport(playerName, side)
+    local r = cfxPlayerScore.landingReports[playerName]
+    if not r then 
+        r = { side = side, opened = timer.getTime(), pending = 0, points = 0, money = 0, bonus = 0, 
+              aircraft = 0, weapons = 0, kills = {}, killOrder = {}, feats = {} }
+        cfxPlayerScore.landingReports[playerName] = r 
+        timer.scheduleFunction(cfxPlayerScore.showLandingReport, playerName, r.opened + cfxPlayerScore.reportTimeout)
+    end 
+    return r 
+end
+
+function cfxPlayerScore.landingEventSeen(playerName, side)
+    cfxPlayerScore.landingReport(playerName, side).landed = true 
+    -- the other scripts may handle the same event after us 
+    timer.scheduleFunction(cfxPlayerScore.showLandingReport, playerName, timer.getTime() + 1)
+end
+
+-- For other scripts, on the landing event: adds an amount they have just paid.
+-- what is "aircraft" or "weapons" (points refunded) or "bonus" (money)
+function cfxPlayerScore.addToLandingReport(playerName, side, what, amount)
+    local r = cfxPlayerScore.landingReport(playerName, side)
+    r[what] = r[what] + amount 
+    r.show = true 
+    cfxPlayerScore.landingEventSeen(playerName, side)
+end
+
+function cfxPlayerScore.showLandingReport(playerName)
+    local r = cfxPlayerScore.landingReports[playerName]
+    if not r or r.pending > 0 then return end 
+    if not r.landed and timer.getTime() < r.opened + cfxPlayerScore.reportTimeout - 0.01 then return end 
+    cfxPlayerScore.landingReports[playerName] = nil 
+    if not r.show then return end -- a touch and go, or nothing could be paid 
+    local num = cfxPlayerScore.number2text 
+    local sideName = r.side == 1 and "Red" or "Blue"
+    local lines = { "\n" .. playerName .. " landed safely." }
+    local function add(text) lines[#lines + 1] = "  " .. text end 
+    if r.points > 0 then add("Points earned: " .. num(r.points)) end 
+    if #r.killOrder > 0 then 
+        local kills = {}
+        for idx, theType in ipairs(r.killOrder) do kills[idx] = r.kills[theType] .. " " .. theType end 
+        add("Confirmed kills: " .. table.concat(kills, ", "))
+    end 
+    if #r.feats > 0 then add("Feats: " .. table.concat(r.feats, ", ")) end 
+    if r.aircraft + r.weapons > 0 then 
+        local parts = {}
+        if r.aircraft > 0 then parts[#parts + 1] = "aircraft " .. num(r.aircraft) end 
+        if r.weapons > 0 then parts[#parts + 1] = "unused weapons " .. num(r.weapons) end 
+        add("Points refunded: " .. num(r.aircraft + r.weapons) .. " (" .. table.concat(parts, ", ") .. ")")
+    end 
+    add(playerName .. "'s score now: " .. num(cfxPlayerScore.getPlayerScore(playerName).score))
+    if r.money + r.bonus > 0 then 
+        local parts = {}
+        if r.money > 0 then parts[#parts + 1] = "§" .. num(r.money) .. " for the points" end 
+        if r.bonus > 0 then parts[#parts + 1] = "§" .. num(r.bonus) .. " safe return bonus" end 
+        add(sideName .. " earned: §" .. num(r.money + r.bonus) .. " (" .. table.concat(parts, ", ") .. ")")
+    end 
+    if cfxPlayerScore.reportCoalition and bank and bank.getBalance then 
+        local ok, balance = bank.getBalance(r.side)
+        if ok then add(sideName .. "'s bank balance now: §" .. num(balance)) end 
+    end
+    trigger.action.outTextForCoalition(r.side, table.concat(lines, "\n") .. "\n", 30)
+end
+
 function cfxPlayerScore.scheduledAward(args)
+    -- whatever happens, the landing report must not wait for this any longer 
+    local ok, err = pcall(cfxPlayerScore.payPending, args)
+    if not ok then env.warning("+++pScr: landing award failed: " .. tostring(err)) end 
+    local r = cfxPlayerScore.landingReports[args[1]]
+    if r then 
+        r.pending = r.pending - 1 
+        timer.scheduleFunction(cfxPlayerScore.showLandingReport, args[1], timer.getTime() + 1)
+    end 
+end
+
+function cfxPlayerScore.payPending(args)
     -- called with player name and unit name in args 
     local playerName = args[1]
     local unitName = args[2]
@@ -994,50 +1135,35 @@ function cfxPlayerScore.scheduledAward(args)
        dcsCommon.getSizeOfTable(theScore.featQueue) < 1 and 
        theScore.scoreaccu < 1 then 
         -- player changed planes or there was nothing to award 
-        trigger.action.outTextForUnit(uid, "Thank you, " .. playerName .. ", no scores or feats pending.", 30)
+        cfxPlayerScore.landingReport(playerName, coa).show = true 
         return 
     end
     
-    local hasAward = false 
     -- when we get here we award all scores, kills, and feats 
-    local desc = "\nPlayer " .. playerName .. " is awarded:\n"
-    -- score and total score 
+    local report = cfxPlayerScore.landingReport(playerName, coa)
+    report.show = true 
     if theScore.scoreaccu > 0 then -- remember: negatives are immediate 
         theScore.score = theScore.score + theScore.scoreaccu
-        desc = desc .. "  score: " .. theScore.scoreaccu .. " for a new total of " .. theScore.score .. "\n"
+        report.points = report.points + theScore.scoreaccu
         cfxPlayerScore.coalitionScore[playerSide] = cfxPlayerScore.coalitionScore[playerSide] + theScore.scoreaccu
         if bank and bank.addFunds then 
-            bank.addFunds(playerSide, cfxPlayerScore.score2finance * theScore.scoreaccu)
-            desc = desc .. "(transferred §" .. cfxPlayerScore.score2finance * theScore.scoreaccu .. " to funding)\n"
+            local money = cfxPlayerScore.score2finance * theScore.scoreaccu
+            bank.addFunds(playerSide, money)
+            report.money = report.money + money 
         end
         theScore.scoreaccu = 0 
-        hasAward = true 
     end     
-    if cfxPlayerScore.verbose then trigger.action.outText("Iterating kill q <" .. dcsCommon.getSizeOfTable(theScore.killQueue) .. "> and feat q <" .. dcsCommon.getSizeOfTable(theScore.featQueue) .. ">", 30) end
-    -- iterate kill type list 
-    if dcsCommon.getSizeOfTable(theScore.killQueue) > 0 then 
-        desc = desc .. "  confirmed kills in order:\n"
-        for idx, theType in pairs(theScore.killQueue) do 
-            desc = desc .. "    " .. theType .. "\n"
-            cfxPlayerScore.doLogTypeKill(playerName, theScore, theType)
-        end
-        hasAward = true 
+    for idx, theType in pairs(theScore.killQueue) do 
+        cfxPlayerScore.doLogTypeKill(playerName, theScore, theType)
+        if not report.kills[theType] then table.insert(report.killOrder, theType) end 
+        report.kills[theType] = (report.kills[theType] or 0) + 1
     end
     theScore.killQueue = {}
-    -- iterate feats 
-    if dcsCommon.getSizeOfTable(theScore.featQueue) > 0 then 
-        desc = desc .. "  confirmed feats:\n"
-        for idx, theFeat in pairs(theScore.featQueue) do 
-            desc = desc .. "    " .. theFeat .. "\n"
-            cfxPlayerScore.doLogFeat(playerName, theScore, theFeat)
-        end
-        hasAward = true 
+    for idx, theFeat in pairs(theScore.featQueue) do 
+        cfxPlayerScore.doLogFeat(playerName, theScore, theFeat)
+        table.insert(report.feats, theFeat)
     end
     theScore.featQueue = {}
-    if cfxPlayerScore.reportCoalition then desc = desc .. "\nCoalition Total: " .. cfxPlayerScore.coalitionScore[playerSide] end
-    -- output score 
-    desc = desc .. "\n"
-    if hasAward then trigger.action.outTextForCoalition(coa, desc, 30) end 
     -- do NOT kill the entire record, or accu kills and feats are gone too
 end
 
@@ -1218,6 +1344,7 @@ function cfxPlayerScore.isScoreEvent(theEvent)
         -- link player with their unit
         cfxPlayerScore.linkUnitWithPlayer(theUnit)
         cfxPlayerScore.unitSpawnTime[uName] = timer.getTime() -- to detect 'early landing' 
+        cfxPlayerScore.tookOff[uName], cfxPlayerScore.hasLanded[uName] = nil, nil 
         return true -- do post-proccing
     end
     
@@ -1227,6 +1354,7 @@ function cfxPlayerScore.isScoreEvent(theEvent)
         local now = timer.getTime()
         local playerName = theUnit:getPlayerName() 
         cfxPlayerScore.lastPlayerLanding[playerName] = now -- overwrite 
+        cfxPlayerScore.tookOff[uName] = now 
         return false 
     end
     
@@ -1246,6 +1374,8 @@ function cfxPlayerScore.isScoreEvent(theEvent)
             cfxPlayerScore.lastPlayerLanding[playerName] = now -- just for the sake of it 
             return false 
         end         
+        cfxPlayerScore.repeatedLanding = not cfxPlayerScore.isNewLanding(uName)
+        if theEvent.id == 4 then cfxPlayerScore.landingEventSeen(playerName, theUnit:getCoalition()) end 
         local lastLanding = cfxPlayerScore.lastPlayerLanding[playerName]
         cfxPlayerScore.lastPlayerLanding[playerName] = now -- overwrite 
         if lastLanding and lastLanding + cfxPlayerScore.delayBetweenLandings > now then 
@@ -1262,6 +1392,11 @@ function cfxPlayerScore.isScoreEvent(theEvent)
 end
 
 function cfxPlayerScore:onEvent(theEvent)
+    if theEvent.id == 15 and theEvent.initiator and theEvent.initiator.getName then 
+        -- a new unit can reuse the name of a dead one 
+        local uName = theEvent.initiator:getName()
+        if uName then cfxPlayerScore.scoredKills[uName] = nil end 
+    end 
     if cfxPlayerScore.isScoreEvent(theEvent) then 
         cfxPlayerScore.handleScoreEvent(theEvent)
     end 

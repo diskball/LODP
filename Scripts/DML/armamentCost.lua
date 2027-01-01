@@ -910,7 +910,12 @@ function armamentCost.onLand(unit)
         local ps = cfxPlayerScore.getPlayerScore(playerName)
         ps.score = ps.score + totalRefund
         cfxPlayerScore.setPlayerScore(playerName, ps)
-        if uid then
+        if cfxPlayerScore.addToLandingReport then
+            -- one message tells everything about the landing
+            local side = unit:getCoalition()
+            cfxPlayerScore.addToLandingReport(playerName, side, "aircraft", aircraftRefund or 0)
+            cfxPlayerScore.addToLandingReport(playerName, side, "weapons", weaponRefund)
+        elseif uid then
             local lines = { "Landed safely: +" .. totalRefund .. " pts refunded | Score: " .. ps.score .. " pts" }
             if (aircraftRefund or 0) > 0 then
                 lines[#lines + 1] = "  Aircraft returned: +" .. aircraftRefund .. " pts"
