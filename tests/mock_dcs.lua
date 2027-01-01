@@ -120,6 +120,35 @@ function M.addGroup(o)
     groups[g.name] = g
     return g
 end
+--- Roads: M.roads[i] = list of { x, y }. A point's nearest road point is its nearest listed one.
+M.roads = {}
+local function nearest(x, y)
+    local best, road, at
+    for _, r in ipairs(M.roads) do for i, p in ipairs(r) do
+        local d = math.sqrt((p[1] - x) ^ 2 + (p[2] - y) ^ 2)
+        if not best or d < best then best, road, at = d, r, i end
+    end end
+    return road, at
+end
+function M.closestRoad(_, x, y) local r, i = nearest(x, y); if r then return r[i][1], r[i][2] end end
+function M.findRoad(_, x, y, tx, ty)
+    local r, i = nearest(x, y); local r2, j = nearest(tx, ty)
+    if not r or r ~= r2 then return nil end
+    local path = {}
+    for k = i, j, i <= j and 1 or -1 do path[#path + 1] = { x = r[k][1], y = r[k][2] } end
+    return path
+end
+--- coalition.addGroup, for ground groups
+function M.spawnData(countryId, category, data)
+    local g = M.addGroup({ name = data.name, side = coalition.getCountryCoalition(countryId), category = category, x = 0, z = 0, count = #data.units })
+    for i, d in ipairs(data.units) do
+        local u = g.units[i]
+        units[u.name] = nil
+        u.name, u.typeName, u.x, u.z, u.data = d.name, d.type, d.x, d.y, d
+        units[u.name] = u
+    end
+    return g
+end
 function M.countGroups(prefix, side)
     local n = 0
     for name, g in pairs(groups) do if name:find(prefix, 1, true) == 1 and g.side == side and g:isExist() then n = n + 1 end end
@@ -171,7 +200,7 @@ coalition = {
     end,
     getAirbases = function(side) local r = {}; for _, a in ipairs(airbases) do if a.side == side then r[#r + 1] = a end end; return r end,
     getCountryCoalition = function(c) return ({ [0] = 1, [2] = 2, [21] = 0 })[c] end,
-    getStaticObjects = function() return {} end,
+    getStaticObjects = function() return {} end, addGroup = M.spawnData,
 }
 world = {
     event = { S_EVENT_SHOT = 1, S_EVENT_HIT = 2, S_EVENT_SHOOTING_START = 23, S_EVENT_SHOOTING_END = 24, S_EVENT_KILL = 28,
@@ -198,7 +227,7 @@ function M.weapon(typeName, desc, target, gone)
     w.getName, w.objCategory = get("1"), 2
     return w
 end
-land = { getHeight = function() return 0 end, getSurfaceType = function() return 1 end,
+land = { getClosestPointOnRoads = M.closestRoad, findPathOnRoads = M.findRoad, getHeight = function() return 0 end, getSurfaceType = function() return 1 end,
          SurfaceType = { LAND = 1, SHALLOW_WATER = 2, WATER = 3, ROAD = 4, RUNWAY = 5 } }
 trigger = {
     action = setmetatable({
@@ -266,6 +295,7 @@ function M.reset()
     M.now, M.handlers, queue, flags = 0, {}, {}, {}
     units, groups = {}, {}
     for i = #airbases, 1, -1 do airbases[i] = nil end
+    startForce, M.roads, coalition.addGroup = nil, {}, M.spawnData -- cfxMX wraps it each time it loads
     persistence, bank, cfxOwnedZones, campaign, cfxPlayerScore, unitPersistence = nil, nil, nil, nil, nil, nil
     Group.getByName = groupByName -- dcsCommon wraps it each time it loads
 end

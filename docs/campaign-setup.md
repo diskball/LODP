@@ -4,7 +4,7 @@
 
 ## 1. Load order
 
-`dcsCommon → cfxZones → persistence → campaign → cfxMX → bank → cfxOwnedZones → …`
+`dcsCommon → cfxZones → persistence → campaign → startForce → cfxMX → bank → cfxOwnedZones → …`
 
 `campaign.lua` must run after `persistence` and before `cfxOwnedZones`. In the 2.0 mission `persistence` loads after `cfxOwnedZones`, so move it up. If the order is wrong, the campaign stays off and a message says so.
 
@@ -154,6 +154,23 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 |---|---|
 | `applyFactors` | `true` |
 
+**Starting ground force.** Load `startForce.lua` right after `campaign.lua`, and add one trigger zone for each group. All of these have `campaignMap` = `3`. Maps 2 and 4 have none yet.
+
+| Zone | Place | `side` | `title` | `startForce` | `roadTo` | `roadKm` | `whenShort` |
+|---|---|---|---|---|---|---|---|
+| `Start_3_Blue_Strike` | at `FARP_GH02` | blue | Strike group | 3 T-55, 2 BMP-3, 1 Shilka, 1 SA-13 | `FARP_GH30` | | |
+| `Start_3_Red_Strike` | at `FARP_GH30` | red | Strike group | 3 T-55, 2 BMP-3, 1 Shilka, 1 SA-13 | `FARP_GH02` | | |
+| `Start_3_Blue_Column` | x -120600, y 613930 | blue | Light column | 4 BMP-3, 1 Shilka | `FARP_GJ21` | 30 | |
+| `Start_3_Red_Column` | x -329500, y 629450 | red | Light column | 4 BMP-3, 1 Shilka | `Batumi` | 30 | |
+| `Start_3_Blue_Extra` | at `FARP_GH02` | blue | Extra vehicles | 2 T-55, 1 BMP-3 | `FARP_GH30` | | 2 |
+| `Start_3_Red_Extra` | at `FARP_GH30` | red | Extra vehicles | 2 T-55, 1 BMP-3 | `FARP_GH02` | | 2 |
+
+- The script looks up the roads when the mission runs. Each group lines up on the road nearest to its zone. A column starts `roadKm` from its target by road, or at its zone if the road from there is shorter. Without a usable road the group stands off the road at its zone, and the log has a line with `startForce: WARNING`.
+- Blue's column starts north of the mountains, near Karachayevsk. FARP_GJ21 lies in the Teberda valley, and no road is known to cross the ridge from Blue's other bases. Red's column starts near Kobuleti.
+- A group with `whenShort` comes only if its side has that many players fewer than the other, commanders included. The script counts once per battle, after both sides have had players for 10 minutes.
+- Survivors are saved with their positions. Lost vehicles stay lost until the next battle.
+- Players need the Combined Arms module and a Tactical Commander slot. The mission has three per side.
+
 ## 6. Choose the save folder
 
 Set `serverDir` in the `persistenceConfig` zone to the folder for this mission's saves, for example `Missions\LODP_Test`. It starts from the Saved Games folder of the DCS version that runs the mission, and it is created if it is missing. The default is `Missions`.
@@ -175,6 +192,7 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start? Do pilots then get 500 points once, and are the long-range missiles at the home bases back at 48?
 8. Does a kill give the points in the briefing for that weapon and target, and does the landing report show them?
 9. Can a Mi-8 land at neutral Batumi without being moved to spectators?
-10. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
+10. Does each side find its ground force on a road (search `dcs.log` for `startForce`), and can a commander move and drive it? How long do the columns take, and can they get through?
+11. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

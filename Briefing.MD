@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v16**. Its numbers come from the mission file and its scripts. v16 has passed the script tests but **has not been flown in DCS yet**.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v17**. Its numbers come from the mission file and its scripts. v17 has passed the script tests but **has not been flown in DCS yet**.
 
 **In short**
 
@@ -38,6 +38,7 @@ Map 1 (Anapa, Blue's home) and map 5 (Tbilisi, Red's home) are never fought over
 | CTLD units within 10 km of your own home base | kept | kept | reset |
 | Base owners and all other CTLD units | kept | start over | start over |
 | Losses in air defences, garrisons and FARP trucks | stay lost | fresh groups on the new map | fresh groups |
+| Starting ground force | survivors stay where they stood | removed. Only map 3 has one for now | a fresh one |
 | CTLD purchases not yet picked up | lost | lost | lost |
 
 ---
@@ -61,6 +62,19 @@ Distances are straight lines. "Free spawn" means no aircraft fee. All bases not 
 | Neutral Factory | §250 per 30 min | Neutral | Blue FH86 80 km, Red GH30 131 km | garrison |
 
 Free spawns: Blue from Anapa and Sochi, Red from Tbilisi and Nalchik.
+
+**Starting ground force.** Each side gets the same 12 vehicles at the start of the battle:
+
+| Group | Vehicles | Blue starts | Red starts | Made for |
+|---|---|---|---|---|
+| Strike group | 3 T-55, 2 BMP-3, 1 Shilka, 1 SA-13 | FARP GH02 | FARP GH30 | Attacking or defending between the two FARPs, 34 km apart |
+| Light column | 4 BMP-3, 1 Shilka | Near Karachayevsk, about 30 km by road from GJ21 | Near Kobuleti, about 30 km by road from Batumi | Taking the neutral base |
+
+- **To command it** you need the Combined Arms module and one of the three Tactical Commander slots on your side. The groups stand still until someone moves them.
+- **Blue's column** passes the Neutral Factory on its way to GJ21. Red's target is worth more: Batumi has a runway, and its new owner gets an air defence group.
+- **Extra help:** if your side has at least 2 players fewer, it gets 2 T-55 and 1 BMP-3 at the strike group's FARP. Players are counted once per battle, after both sides have had players for 10 minutes.
+- **One force per battle.** Lost vehicles stay lost on later Sundays, and survivors stay where they stood.
+- The light column has 5 vehicles and a capture takes 4, so it can lose only one.
 
 ### Map 2: Blue's last stand
 
@@ -344,6 +358,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 Found by reading the scripts, not in flight:
 
+- **Ground force routes** haven't been tried in DCS. A commander may meet a road that vehicles can't use.
 - **Fixed slots** are uneven, four for Blue and one for Red.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

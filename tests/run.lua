@@ -112,6 +112,13 @@ test("transport helicopters may land at a neutral base, others may not", functio
     land_at(spawn("F-16C_50", MAIN), { 0, 400000 }); eq(#M.kicks, 1, "F-16C kicked")
 end)
 
+test("a player who drives a ground vehicle at an enemy or neutral base is left alone", function()
+    load_score_scripts({ M.zone("Nobody", 0, 400000, { owner = "neutral", zoneType = "MOB" }) })
+    M.addAirbase("Nobody field", 0, 400000, 0); cfxZones.getZoneByName("Nobody").controlsAirport = "Nobody field"
+    local tank = M.addGroup({ name = "tank", side = 2, x = 0, z = 400000, player = "Pilot" }).units[1]
+    M.event("S_EVENT_BIRTH", tank); M.run(2); eq(#M.kicks, 0, "kicks")
+end)
+
 -- ---- 3: MOB defences ------------------------------------------------------------
 local function moose_spawn_stub()
     -- Same naming as Moose: SPAWN adds "#001" to the alias.
@@ -1675,6 +1682,84 @@ end)
 test("cfxPlayerScore scores as before without killLog", function()
     load_score_scripts(); set_score(0)
     die(target("tank"), spawn("F-16C_50", MOB), { weapon_name = "M_61" }); eq(score(), 10, "score")
+end)
+
+-- ---- starting ground force ------------------------------------------------------------------
+-- West3 (Blue) is 300 km east, FARP_3 (neutral here) 350 km, East3 (Red) 400 km. The road runs along x = 300.
+local function force_world(players)
+    local function force(name, km, props)
+        props.startForce, props.campaignMap = props.startForce or "3 T-55, 2 BMP-3, 1 Shilka, 1 SA-13", 3
+        return M.zone(name, 0, km * 1000, props)
+    end
+    M.placed = function()
+        local road = {}
+        for km = 290, 410 do road[#road + 1] = { 300, km * 1000 } end
+        if not M.noRoad then M.roads = { road } end
+        for side, count in ipairs(players or {}) do
+            for i = 1, count do M.addGroup({ name = "pilot" .. side .. i, side = side, category = 0, x = 50000, z = 0, player = "P" .. side .. i }) end
+        end
+    end
+    start_campaign(nil, {
+        force("Force Blue Strike", 300, { side = "blue", title = "Strike group", roadTo = "East3" }),
+        force("Force Red Strike", 400, { side = "red", title = "Strike group", roadTo = "West3" }),
+        force("Force Blue Column", 315, { side = "blue", title = "Light column", roadTo = "FARP_3", roadKm = 30, startForce = "4 BMP-3, 1 Shilka" }),
+        force("Force Blue Extra", 300, { side = "blue", title = "Extra vehicles", roadTo = "East3", whenShort = 2, startForce = "2 T-55, 1 BMP-3" }),
+        force("Force Red Extra", 400, { side = "red", title = "Extra vehicles", roadTo = "West3", whenShort = 2, startForce = "2 T-55, 1 BMP-3" }),
+        M.zone("Force Map 4", 0, 500000, { side = "blue", title = "Later", roadTo = "East4", campaignMap = 4, startForce = "4 T-55" }),
+    })
+    M.load("startForce"); M.run(3)
+end
+local function left(name) local g = Group.getByName(name); return g and g:getSize() or 0 end
+
+test("each side gets its ground force on the road, and only for this map", function()
+    force_world()
+    eq(left("BLUE Strike group"), 7, "Blue strike"); eq(left("RED Strike group"), 7, "Red strike"); eq(left("BLUE Light column"), 5, "column")
+    eq(left("BLUE Later"), 0, "map 4"); eq(left("BLUE Extra vehicles"), 0, "extra")
+    local g = Group.getByName("BLUE Strike group")
+    local a, b = g.units[1], g.units[7]
+    eq(a.name, "BLUE T55 Strike group 1", "name"); eq(a.typeName, "T-55", "type"); eq(b.typeName, "Strela-10M3", "last type"); eq(a.data.playerCanDrive, true, "can drive")
+    eq(a.x, 300, "on the road"); eq(a.z - b.z, 150, "length"); eq(math.floor(math.deg(a.data.heading) + 0.5), 90, "heading east")
+    eq(Group.getByName("BLUE Light column").units[5].z, 320000, "column starts 30 km from the FARP")
+    eq(Group.getByName("RED Strike group").units[1].z, 399850, "Red front vehicle")
+    eq(M.said("Tactical Commander"), true, "message")
+end)
+test("without a road the force stands at its zone, clear of the pads", function()
+    M.noRoad = true; force_world()
+    eq(left("BLUE Strike group"), 7, "Blue strike"); eq(left("BLUE Light column"), 5, "column")
+    for _, u in ipairs(Group.getByName("BLUE Strike group").units) do
+        local d = math.sqrt(u.x ^ 2 + (u.z - 300000) ^ 2); eq(d >= 200 and d < 2000, true, "distance " .. d)
+    end
+end)
+test("a column never starts inside a base it would capture", function()
+    force_world()
+    for z = -500, 500, 250 do eq(startForce.isFree({ x = 300, y = 400000 + z }, 2), false, "Red base for Blue") end
+    eq(startForce.isFree({ x = 300, y = 400800 }, 1), true, "Red base for Red")
+end)
+test("a restart brings back the survivors where they stood, and a lost group stays lost", function()
+    force_world()
+    local g = Group.getByName("BLUE Strike group"); g.units[1]:destroy(); g.units[3]:destroy()
+    for _, u in ipairs(g.units) do u.x = u.x + 5000 end
+    Group.getByName("RED Strike group"):destroy(); persistence.doSaveMission()
+    force_world()
+    g = Group.getByName("BLUE Strike group"); eq(g:getSize(), 5, "survivors"); eq(g.units[1].name, "BLUE T55 Strike group 2", "first"); eq(g.units[1].x, 5300, "place")
+    eq(left("RED Strike group"), 0, "lost group"); persistence.doSaveMission()
+    force_world(); eq(left("RED Strike group"), 0, "after another restart"); eq(left("BLUE Strike group"), 5, "survivors after another restart")
+end)
+test("a side two players short gets extra vehicles once", function()
+    force_world({ 1, 3 }); M.run(500); eq(left("RED Extra vehicles"), 0, "too early"); M.run(200)
+    eq(left("RED Extra vehicles"), 3, "Red"); eq(left("BLUE Extra vehicles"), 0, "Blue"); eq(M.said("2 players short"), true, "message")
+    Group.getByName("RED Extra vehicles"):destroy(); persistence.doSaveMission()
+    force_world({ 1, 3 }); M.run(1000); eq(left("RED Extra vehicles"), 0, "after a restart")
+end)
+test("even sides and a side alone get no extra vehicles", function()
+    force_world({ 2, 3 }); M.run(1000); eq(left("RED Extra vehicles"), 0, "one short"); eq(startForce.decided, true, "decided")
+end)
+test("nobody on the other side: the check waits", function()
+    force_world({ 0, 4 }); M.run(2000); eq(startForce.decided, false, "decided"); eq(left("RED Extra vehicles"), 0, "Red")
+end)
+test("a new battle brings a fresh force", function()
+    force_world(); Group.getByName("BLUE Strike group"):destroy(); persistence.doSaveMission()
+    M.save.campaign.layout = "other"; force_world(); eq(left("BLUE Strike group"), 7, "Blue strike")
 end)
 
 -- ---- runner ----------------------------------------------------------------------------------

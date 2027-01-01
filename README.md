@@ -45,7 +45,7 @@ See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development g
 Scripts load in this order at mission start:
 
 ```
-dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -68,6 +68,7 @@ dcsCommon → cfxZones → killPoints → killLog → persistence → campaign �
 | `cfxBaseEnforcer.lua` | DML | Kicks players who spawn/land at enemy bases |
 | `bankPenalties.lua` | DML | Safe-landing bank bonus; base-violation penalties |
 | `armamentCost.lua` | DML | Sortie fees (aircraft + weapons) charged at takeoff |
+| `startForce.lua` | DML | Starting ground force for Tactical Commanders, map 3 |
 | `killLog.lua`, `killPoints.lua` | DML | Kill events for the [kill database](docs/kill-database.md) |
 | `mobDefences.lua` | DML | Spawns AI defence groups at MOB zones |
 | `loadzoneMarks.lua` | DML | F10 map marks for CTLD loadzones |

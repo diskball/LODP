@@ -337,6 +337,10 @@ local function checkUnit(unit, eventType)
     local playerName = unit:getPlayerName()
     if not playerName or playerName == "" then return end
 
+    -- Ground vehicles driven with Combined Arms may go anywhere.
+    local kind = (unit:getDesc() or {}).category
+    if kind ~= Unit.Category.AIRPLANE and kind ~= Unit.Category.HELICOPTER then return end
+
     local unitName        = unit:getName()
     local playerCoalition = unit:getCoalition()  -- 1=red, 2=blue
     local pos             = unit:getPoint()

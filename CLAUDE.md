@@ -32,7 +32,7 @@ The players' rules, prices and stock are in `Briefing.MD`. After a price or stoc
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -49,6 +49,7 @@ dcsCommon → cfxZones → killPoints → killLog → persistence → campaign �
 | `commander.lua` | Group automation, road/off-road pathfinding |
 | `persistence.lua` | Module registry, save/load callbacks, version checking |
 | `campaign.lua` | Five-map campaign: picks the active map, closes all other zones, moves the front after a win |
+| `startForce.lua` | Places each side's starting ground force for Tactical Commanders and saves its survivors (`docs/campaign-setup.md`) |
 | `unitPersistence.lua` | Restores ground/air/ship unit state across server restarts |
 | `CTLD & Menus_refactored.lua` | Moose CTLD helicopter cargo system (troops, vehicles) |
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
