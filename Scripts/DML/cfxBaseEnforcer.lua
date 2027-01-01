@@ -73,7 +73,7 @@ cfxBaseEnforcer.neutralWhitelist = {
     ["Mi-24P"]    = true,   -- cargo heli (CTLD)
     ["UH-1H"]     = true,   -- cargo heli (CTLD)
     ["UH-60L"]    = true,   -- cargo heli (CTLD)
-    ["Mi-8MTV2"]  = true,   -- cargo heli (CTLD)
+    ["Mi-8MT"]    = true,   -- cargo heli (CTLD); DCS calls the Mi-8MTV2 this
     ["CH-47Fbl1"] = true,   -- cargo heli (CTLD)
     ["C-130J-30"] = true,   -- cargo fixed-wing
 }

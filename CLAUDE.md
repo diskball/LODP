@@ -54,7 +54,7 @@ dcsCommon → cfxZones → killPoints → killLog → persistence → campaign �
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
 | `bankPenalties.lua` | Deducts coalition funds on aircraft loss, tiered by type |
 | `armamentCost.lua` | Charges player score per weapon on takeoff; kicks if unaffordable after 90 s |
-| `killLog.lua`, `killPoints.lua` | Record kills for the database in `tools/` and hold the proposed points table (`docs/kill-database.md`) |
+| `killLog.lua`, `killPoints.lua` | Record kills for the database in `tools/` and hold the points table by weapon and target (`docs/kill-database.md`) |
 | `mobDefences.lua` | Spawns coalition defence groups at MOB zones on start and on capture |
 | `loadzoneMarks.lua` | Places F10 map marks for all `Loadzone *` CTLD zones |
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |

@@ -254,9 +254,9 @@ missiles,"ALARM",0 (no price set),200,100,40
 missiles,"AM39",0 (no price set),200,100,40
 missiles,"ASM_N_2",0 (no price set),200,100,40
 missiles,"AT_6",30,200,100,40
-missiles,"Ataka_9M120",0 (no price set),200,100,40
+missiles,"Ataka_9M120",45,200,100,40
 missiles,"Ataka_9M120F",45,200,100,40
-missiles,"Ataka_9M220",0 (no price set),200,100,40
+missiles,"Ataka_9M220",45,200,100,40
 missiles,"BK90_MJ1",30,200,100,40
 missiles,"BK90_MJ1_MJ2",0 (no price set),200,100,40
 missiles,"BK90_MJ2",0 (no price set),200,100,40

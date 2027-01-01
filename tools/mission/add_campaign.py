@@ -82,6 +82,8 @@ def limit_stock(files, stock, log):
             count[kind] = count.get(kind, 0) + 1
             assert not w['weapons'] and w['unlimitedAircrafts'] and w['unlimitedFuel'], (part, num)
             for k, v in (('unlimitedMunitions', 'false'), ('dynamicCargo', 'true')): a, b = w.at[k]; W.put(a, b, v)
+            if kind != 'home' and w.get('allowHotStart'):
+                a, b = w.at['allowHotStart']; W.put(a, b, 'false'); log('hot start turned off at', part, num)
             a, b = w.at['weapons']
             W.put(a, b, lua(as_list({'wsType': as_list(int(x) for x in ws.split(',')), 'initialAmount': amount(kind, name)}
                 for ws, name in types.items()), 3).lstrip())
@@ -94,6 +96,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     want = {m[0]: (m[1], m[2]) for m in re.findall(r'^\| `(.+?)` \| (\d) \| (\w+)', guide, re.M)}
     stock = dict(re.findall(r'^\| `((?:home|base|farp)(?:LongRange|Missiles|Bombs|Rockets|Bases)|equipment|longRange)` \| `(.+?)`', guide, re.M))
     config = dict(re.findall(r'^\| `(startMap|lastMap|forward\w+|sundays\d|seasonSundays|sundayPoints)` \| `(.+?)`', guide, re.M))
+    scoring = dict(re.findall(r'^\| `(applyFactors)` \| `(.+?)`', guide, re.M))
     if admins: config['admins'] = admins
     zin = zipfile.ZipFile(src); files = {i.filename: zin.read(i) for i in zin.infolist()}
     M = Doc(files['mission'].decode('utf-8')); R = Doc(files['l10n/DEFAULT/mapResource'].decode('utf-8'))
@@ -151,6 +154,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         assert len(stock) == 15, stock; key += 1
         extra.append({**new, 'name': 'stockConfig', 'zoneId': key, 'y': base['y'] + 50000, 'properties': as_list({'key': k, 'value': v} for k, v in stock.items())})
         limit_stock(files, stock, log)
+    if scoring:
+        key += 1; extra.append({**new, 'name': 'killLogConfig', 'zoneId': key, 'y': base['y'] + 55000, 'properties': as_list({'key': k, 'value': v} for k, v in scoring.items())})
     n = max(zones) + 1; at = zones.end - 1
     at = M.text.rindex('\n', 0, at) + 1
     M.put(at, at, ''.join('\t\t\t[%d] = %s, -- end of [%d]\n' % (n + i, lua(z, 3), n + i) for i, z in enumerate([new] + extra)))

@@ -103,6 +103,15 @@ test("every weapon costs what the price list says, under the name DCS gives it",
     end
 end)
 
+test("transport helicopters may land at a neutral base, others may not", function()
+    load_score_scripts({ M.zone("Nobody", 0, 400000, { owner = "neutral", zoneType = "MOB" }) })
+    M.addAirbase("Nobody field", 0, 400000, 0); cfxZones.getZoneByName("Nobody").controlsAirport = "Nobody field"
+    for _, kind in ipairs({ "Mi-8MT", "UH-1H", "Mi-24P", "CH-47Fbl1", "C-130J-30" }) do
+        land_at(spawn(kind, MAIN), { 0, 400000 }); eq(#M.kicks, 0, kind .. " kicked")
+    end
+    land_at(spawn("F-16C_50", MAIN), { 0, 400000 }); eq(#M.kicks, 1, "F-16C kicked")
+end)
+
 -- ---- 3: MOB defences ------------------------------------------------------------
 local function moose_spawn_stub()
     -- Same naming as Moose: SPAWN adds "#001" to the alias.

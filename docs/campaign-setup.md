@@ -146,6 +146,14 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 
 Zone names don't have to match the DCS airbase names. The script uses the nearest airbase within 5 km of the zone centre. It also ignores the `owner` that the Anapa and Tbilisi load zones carry.
 
+**Hot starts.** Allow them only at Anapa and Tbilisi, so neither side has an extra airfield for them. In the 2.0 mission Maykop allows them too: turn that off in its warehouse.
+
+**Points by weapon and target.** Add a trigger zone named `killLogConfig` with this property, so that `killPoints.lua` changes the score ([kill database](kill-database.md)):
+
+| Property | Value |
+|---|---|
+| `applyFactors` | `true` |
+
 ## 6. Choose the save folder
 
 Set `serverDir` in the `persistenceConfig` zone to the folder for this mission's saves, for example `Missions\LODP_Test`. It starts from the Saved Games folder of the DCS version that runs the mission, and it is created if it is missing. The default is `Missions`.
@@ -165,6 +173,8 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 5. Do both sides see the border and front line on the F10 map, and does the front line move after a capture?
 6. Does a cargo crate take its weapons from one base and add them to the next, and does it disappear after that?
 7. Does "End this Sunday" show the 60-second message, and does Campaign Status show Sunday 2 after the next start? Do pilots then get 500 points once, and are the long-range missiles at the home bases back at 48?
-8. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
+8. Does a kill give the points in the briefing for that weapon and target, and does the landing report show them?
+9. Can a Mi-8 land at neutral Batumi without being moved to spectators?
+10. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

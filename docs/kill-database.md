@@ -27,7 +27,7 @@ Optional trigger zone `killLogConfig`:
 | `recordAI` | `false` | `true` also stores shots and hits with no player involved. Kills are always stored |
 | `folder` | `Logs\LODP_events` | Where the buffer files go, inside the DCS folder in Saved Games |
 
-While `applyFactors` is off, each player kill that scores stores the points given (`points`) and what the table would have given (`proposed_points`).
+The campaign mission sets `applyFactors` to `true` from v16 on. While it is off, each player kill that scores stores the points given (`points`) and what the table would have given (`proposed_points`).
 
 ## How the weapon is found
 

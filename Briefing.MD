@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v15**. Its numbers come from the mission file and its scripts. v15 has passed the script tests but **has not been flown in DCS yet**.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v16**. Its numbers come from the mission file and its scripts. v16 has passed the script tests but **has not been flown in DCS yet**.
 
 **In short**
 
@@ -150,13 +150,12 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 
 ## 6. Airframes and where they fly from
 
-**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every base your side holds.** What differs is the fee and the weapons in the warehouse. FARPs are for helicopters.
+**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every base your side holds.** What differs is the fee and the weapons in the warehouse. FARPs are for helicopters. Hot starts work only at the two home bases.
 
 | Base | Aircraft | Fee | Hot start | Long-range missiles, each type |
 |---|---|---|---|---|
 | Anapa, Tbilisi | all | none | yes | 48 |
 | Free spawn just outside the battle | all | none | no | 10 |
-| Maykop | all | yes | yes | 10 |
 | Other campaign airfields | all | yes | no | 10 |
 | FARPs | helicopters | yes | no | 0 |
 
@@ -215,7 +214,21 @@ Points from flying are paid when you land at a friendly base and stay there unti
 | Shilka | 25 | SA-6 | 25 |
 | T-55, Chaparral | 30 | HAWK 30, SA-11 40, SA-10 60 | each vehicle of the site |
 
-Killing a friendly costs **twice** the target's points, taken at once. Your side's money isn't touched.
+**The weapon changes the points.** A kill pays the target's points times the number below, rounded to a whole point. Anything not listed counts 1.
+
+| Weapon | Plane | Helicopter | Air defence | Armour | Other |
+|---|---|---|---|---|---|
+| Gun | 2 | 1.5 | 2 | 1.5 | 1.25 |
+| Rocket | 2.5 | 2 | 1.75 | 1.5 | 1.25 |
+| Unguided bomb | 3 | 3 | 1.5 | 1.5 | 1.25 |
+| Guided bomb | 2 | 2 | 1 | 1 | 1 |
+| Air-to-ground missile | 1.5 | 1.25 | 1 | 1 | 1 |
+| Cruise and anti-ship missile | 0.75 | 0.75 | 0.75 | 0.75 | 0.75, ships 1 |
+| Infrared air-to-air missile | 1.25 | 1.25 | 1 | 1 | 1 |
+
+Examples: a plane shot down with the gun pays 200 points, with an AIM-9X 125 and with an AIM-120C 100. A T-55 worth 30 pays 45 to an unguided bomb and 30 to a Maverick. If DCS doesn't name the weapon and the script can't work it out, the kill counts 1.
+
+Killing a friendly costs **twice** the target's points, taken at once, whatever the weapon. Your side's money isn't touched.
 
 ---
 
@@ -226,7 +239,7 @@ Points for **each** weapon. The full list of 468 weapons with price and stock, u
 | Points | Air to air | Air to ground |
 |---|---|---|
 | **55** | AIM-120C, R-77, SD-10/PL-12 | AGM-88 HARM, LD-10, AGM-154C JSOW, GB-6-HE, AGM-114L Hellfire, RN-24 and RN-28 |
-| **45** | | AGM-114K Hellfire, Vikhr, Ataka 9M120F |
+| **45** | | AGM-114K Hellfire, Vikhr, Ataka (9M120, 9M120F, 9M220) |
 | **35** | | GBU-31(V)3 and (V)4, HOT-3, Kh-25MP |
 | **30** | AIM-54 (all) | AGM-154A JSOW, GBU-31 (Mk 84), GBU-54, Shturm, BK-90, GB-6, GB-6-SFW |
 | **26** | AIM-120B | |
@@ -331,9 +344,6 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 Found by reading the scripts, not in flight:
 
-- **Mi-8 at neutral bases:** the list of aircraft allowed to land there uses another name for the Mi-8 than DCS does. A Mi-8 that lands at Batumi or GJ21 while neutral is moved to spectators. Hover to unload, or use another transport.
-- **Ataka 9M120 and 9M220** have no price, so they are free. Only the 9M120F costs points.
-- **Maykop** allows hot starts. Red has no airfield like it on map 4.
 - **Fixed slots** are uneven, four for Blue and one for Red.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

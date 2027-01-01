@@ -3,8 +3,8 @@
 --
 -- Points for a kill = the target's points (cfxScoreTable and playerScoreConfig,
 -- as today) x the number below. 1 changes nothing, 2 doubles, 0.5 halves.
--- PROPOSED VALUES. They change the score only when killLogConfig has
--- applyFactors = true. Until then they are only written to the database.
+-- They change the score only when killLogConfig has applyFactors = true, as the
+-- campaign mission does. Without it they are only written to the database.
 
 killPointsData = {
 
