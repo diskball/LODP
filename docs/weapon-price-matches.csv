@@ -1,0 +1,116 @@
+﻿Group,Weapon,Name DCS uses,New points each,Matched to,Sure?,Most seen in one loadout,Seen on (examples)
+Air-to-air,AIM-54C-Mk60,AIM_54C_Mk60,30,AIM-54C (Mk47),yes,1,F-14B
+Air-to-air,R530F EM,R_530F_EM,10,Super 530F,yes,1,Mirage-F1CE
+Air-to-air,R530F IR,R_530F_IR,10,Super 530F,yes,2,Mirage-F1CE
+Air-to-ground missiles,AGM-65A,AGM_65A,20,AGM-65D,yes,6,F-4E-45MC
+Air-to-ground missiles,AGM-65B,AGM_65B,20,AGM-65D,yes,6,F-4E-45MC
+Air-to-ground missiles,RB-75A,RB75,20,AGM-65D,yes,4,AJS37
+Air-to-ground missiles,RB-75T,RB75T,20,AGM-65D,yes,2,AJS37
+Air-to-ground missiles,C-701IR,C_701IR,20,AGM-65D,yes,2,JF-17
+Air-to-ground missiles,C-701T,C_701T,20,AGM-65D,yes,2,JF-17
+Air-to-ground missiles,AGM-12A,AGM_12A,20,Kh-25MR,uncertain,2,F-4E-45MC
+Air-to-ground missiles,AGM-12B,AGM_12B,20,Kh-25MR,uncertain,2,F-4E-45MC
+Air-to-ground missiles,AGM-12C Bullpup,AGM_12C_ED,20,Kh-25MR,uncertain,2,F-4E-45MC
+Air-to-ground missiles,"Kh-66 Grom (21) - AGM, radar guided",Kh-66_Grom,20,Kh-25MR,uncertain,2,MiG-21Bis
+Air-to-ground missiles,RB-05A,Rb 05A,20,Kh-25MR,uncertain,2,AJS37
+Anti-ship missiles,AGM-84D,AGM_84D,20,Kh-35,yes,4,FA-18C_hornet
+Anti-ship missiles,C-802AK,C_802AK,20,Kh-35,yes,2,JF-17
+Anti-ship missiles,RB-04E,Rb 04E,20,Kh-35,yes,2,AJS37
+Anti-ship missiles,RB-15F,Rb 15F,20,Kh-35,yes,2,AJS37
+Anti-ship missiles,Sea Eagle,Sea_Eagle,20,Kh-35,yes,2,C-101CC
+Cruise missiles,AGM-84H,AGM_84H,20,Kh-59M,uncertain,2,FA-18C_hornet
+Cruise missiles,CM802AKG,CM-802AKG,20,Kh-59M,uncertain,2,JF-17
+Anti-radiation,LD-10,LD-10,55,AGM-88 HARM,uncertain,4,JF-17
+Glide bombs,BK90 MJ1,BK90_MJ1,30,AGM-154A JSOW,yes,2,AJS37
+Glide bombs,GB-6,GB-6,30,AGM-154A JSOW,yes,2,JF-17
+Glide bombs,GB-6-SFW,GB-6-SFW,30,AGM-154A JSOW,yes,2,JF-17
+Glide bombs,GB-6-HE,GB-6-HE,55,AGM-154C JSOW,uncertain,2,JF-17
+Guided bombs,LS-6-250,LS_6,20,GBU-38,yes,4,JF-17
+Guided bombs,LS-6-100,LS_6_100,20,GBU-38,uncertain,4,JF-17
+Guided bombs,LS-6-500,LS_6_500,25,GBU-32,yes,2,JF-17
+Guided bombs,AGM-62 Walleye I,AGM_62_I,20,AGM-65H,uncertain,2,F-4E-45MC
+Guided bombs,AGM-62 Walleye II,AGM_62,20,AGM-65H,uncertain,2,F-4E-45MC
+Guided bombs,GBU-8/B,GBU_8_B,20,AGM-65H,uncertain,2,F-4E-45MC
+Guided bombs,KAB-500Kr,KAB_500Kr,20,AGM-65H,uncertain,2,Su-25T
+Cluster bombs,BKF - 12 x AO-2.5RT,BKF_AO2_5RT,2,"KMGU-2, 12 for 8 blocks",uncertain,40,"Ka-50,MiG-29 Fulcrum,Su-27"
+Cluster bombs,BKF - 12 x PTAB-2.5KO,BKF_PTAB2_5KO,2,"KMGU-2, 12 for 8 blocks",uncertain,32,"Ka-50,MiG-29 Fulcrum"
+Nuclear bombs,"RN-24 - 470kg, nuclear bomb, free fall",RN-24,55,nothing similar; highest price used,uncertain,1,MiG-21Bis
+Nuclear bombs,"RN-28 - 260 kg, nuclear bomb, free fall",RN-28,55,nothing similar; highest price used,uncertain,1,MiG-21Bis
+Air-to-air,AIM-9JULI,AIM-9JULI,0,AIM-9L,yes,4,"Mirage-F1CE,F-4E-45MC"
+Air-to-air,R550 Magic 1,R_550_M1,0,Magic 2,yes,2,"Mirage-F1CE,Mirage-F1C-200,Mirage-F1EE"
+Air-to-air,9M39 Igla,Igla_1E,0,Mistral,yes,4,Ka-50_3
+Air-to-air,FIM-92,OH58D_FIM_92,0,Mistral,yes,4,OH58D
+Guided rockets,Hydra 70 M151 HE APKWS,AGR_20A,0,S-25L,uncertain,14,"OH58D,A-10C_2"
+Guided rockets,BRM-1 90mm Laser-guided Rocket,BRM-1_90MM,0,S-25L,uncertain,16,JF-17
+Cluster bombs,CBU-52B,CBU_52B,0,CBU-87,yes,6,F-4E-45MC
+Cluster bombs,"CBU-99 - 490lbs, 247 x HEAT Bomblets",CBU_99,0,CBU-87,yes,4,FA-18C_hornet
+Cluster bombs,Mk-20 Rockeye,ROCKEYE,0,CBU-87,yes,12,"AV8BNA,FA-18C_hornet,F-14A-135-GR,A-10A,F-4E-45MC,F-15ESE,A-4E-C"
+Cluster bombs,BL755,BL_755,0,CBU-87,yes,2,MiG-21Bis
+Cluster bombs,BLG-66 Belouga,BLG66_BELOUGA,0,CBU-87,yes,2,MB-339A
+Cluster bombs,BLG-66 Belouga AC,BLG66,0,CBU-87,yes,2,C-101CC
+Cluster bombs,BLU-3B,BLU-3B_OLD,0,CBU-87,yes,38,A-4E-C
+Cluster bombs,"Bomblets BLU-3B x 19, HE",BLU-3_GROUP,0,CBU-87,yes,95,F-4E-45MC
+Cluster bombs,"Bomblets BLU-3B x 22, HE",BLU-3B_GROUP,0,CBU-87,yes,95,F-4E-45MC
+Cluster bombs,"Bomblets BLU-3B x 27, HE",BLU-4B_GROUP,0,CBU-87,yes,95,F-4E-45MC
+Cluster bombs,RBK-250 PTAB-2.5M,RBK_250,0,CBU-87,yes,4,"MiG-21Bis,MiG-29 Fulcrum,J-11A,Su-25"
+Cluster bombs,"RBK-250-275 - 150 x AO-1SCh, 250kg CBU HE/Frag",RBK_250_275_AO_1SCH,0,CBU-87,yes,4,"J-11A,MiG-29 Fulcrum"
+Cluster bombs,RBK-500 PTAB-1M,RBK_500U,0,CBU-87,yes,4,"MiG-29 Fulcrum,Mi-24P"
+Cluster bombs,RBK-500-255 PTAB-10-5,RBK_500AO,0,CBU-87,yes,4,"Su-25T,MiG-29 Fulcrum,Su-25,MiG-29A"
+Cluster bombs,"RBK-500U - 126 x OAB-2.5RT, 500kg CBU HE/Frag",RBK_500U_OAB_2_5RT,0,CBU-87,yes,2,Mi-24P
+Unguided bombs,BAP-100,BAP-100,0,BLU-107 Durandal,yes,36,MB-339A
+Unguided bombs,BAP-100,BAP_100,0,BLU-107 Durandal,yes,18,M-2000C
+Unguided bombs,BIN-200 - 200kg Napalm Incendiary Bomb,BIN_200,0,Mk 77,yes,2,C-101CC
+Unguided bombs,Mk-77 mod 0,MK77mod0-WPN,0,Mk 77,yes,2,A-4E-C
+Unguided bombs,Mk-77 mod 1,MK77mod1-WPN,0,Mk 77,yes,4,A-4E-C
+Unguided bombs,AN-M64,AN_M64,0,Mk 82,yes,2,F-86F Sabre
+Unguided bombs,BAT-120 ABL,BAT-120,0,Mk 82,yes,36,MB-339A
+Unguided bombs,BR-250 - 250kg GP Bomb LD,BR_250,0,Mk 82,yes,2,C-101CC
+Unguided bombs,BR-500 - 500kg GP Bomb LD,BR_500,0,Mk 82,yes,2,C-101CC
+Unguided bombs,M/71 HE-Bomb,HEBOMB,0,Mk 82,yes,16,AJS37
+Unguided bombs,M/71 HE-Bomb w chute,HEBOMBD,0,Mk 82,yes,16,AJS37
+Unguided bombs,M117,M_117,0,Mk 82,yes,17,F-4E-45MC
+Unguided bombs,Mk-81,Mk_81,0,Mk 82,yes,18,"MB-339A,A-4E-C,F-14A-135-GR"
+Unguided bombs,Mk-81SE,MK-81SE,0,Mk 82,yes,12,A-4E-C
+Unguided bombs,SAMP-250 HD,SAMP250HD,0,Mk 82,yes,8,"Mirage-F1CE,Mirage-F1C-200"
+Unguided bombs,SAMP-250 LD,SAMP250LD,0,Mk 82,yes,4,Mirage-F1C-200
+Unguided bombs,SAMP-400 HD,SAMP400HD,0,Mk 82,yes,4,Mirage-F1CE
+Unguided bombs,SAMP-400 LD,SAMP400LD,0,Mk 82,yes,8,Mirage-F1CE
+Unguided bombs,TYPE-200A,Type_200A,0,Mk 82,yes,4,JF-17
+Unguided bombs,FAB-50 - 50kg GP Bomb LD,FAB_50,0,FAB-100,yes,2,MiG-15bis
+Unguided bombs,OFAB-100 Jupiter - 100kg GP Bomb HD,OFAB-100 Jupiter,0,FAB-100,yes,8,L-39ZA
+Decoys,ADM-141A,ADM_141A,0,nothing similar,uncertain,4,F-14A-135-GR
+Training rounds,BDU-33,BDU_33,0,no warhead,yes,14,"F-14A-135-GR,C-101CC,A-10C"
+Training rounds,BDU-50HD,BDU_50HD,0,no warhead,yes,6,A-10C
+Training rounds,BDU-50LD,BDU_50LD,0,no warhead,yes,2,A-10C
+Training rounds,BDU-50LGB,BDU_50LGB,0,no warhead,yes,4,F-15ESE
+Training rounds,BDU-50LGB,BDU_50LGB,0,no warhead,yes,2,A-10C
+Training rounds,Mk 76,MK76,0,no warhead,yes,4,MB-339A
+Training rounds,CATM-65K,CATM_65K,0,no warhead,yes,1,A-10C
+Training rounds,CATM-9M,CATM_9M,0,no warhead,yes,2,"F-4E-45MC,F-15ESE,A-10C"
+Training rounds,TGM-65D,TGM_65D,0,no warhead,yes,1,A-10C
+Training rounds,TGM-65G,TGM_65G,0,no warhead,yes,1,A-10C
+Training rounds,TGM-65H,TGM_65H,0,no warhead,yes,1,A-10C
+Flares,LUU-2B Flare,LUU_2B,0,Hydra 70 M257,yes,72,"AV8BNA,F-14A-135-GR,A-10C"
+Flares,LYSBOMB Illumination bomb,LYSBOMB 11086,0,Hydra 70 M257,yes,2,AJS37
+Flares,LYSBOMB Illumination bomb,LYSBOMB 11087,0,Hydra 70 M257,yes,2,AJS37
+Flares,LYSBOMB Illumination bomb,LYSBOMB 11088,0,Hydra 70 M257,yes,2,AJS37
+Flares,LYSBOMB Illumination bomb,LYSBOMB 11089,0,Hydra 70 M257,yes,2,AJS37
+Flares,SAB-100MN,SAB_100MN,0,Hydra 70 M257,yes,4,L-39ZA
+Rockets,ARAKM70BHE,ARAKM70BHE,0,Hydra 70 M151,yes,12,AJS37
+Rockets,ARF-8/M3 API,ARF8M3API,0,Hydra 70 M151,yes,50,MB-339A
+Rockets,ARF-8/M3 HEI Heavy,ARF8M3HEI,0,Hydra 70 M151,yes,50,MB-339A
+Rockets,HVAR,HVAR,0,Hydra 70 M151,yes,8,F-86F Sabre
+Rockets,Hydra 70 M156 SM,HYDRA_70_M156,0,Hydra 70 M151,yes,114,"AV8BNA,F-4E-45MC,A-10C"
+Rockets,Hydra 70 Mk 1 HE,HYDRA_70_MK1,0,Hydra 70 M151,yes,7,A-10C
+Rockets,Hydra 70 Mk 5 HEAT,HYDRA_70_MK5,0,Hydra 70 M151,yes,171,"JF-17,A-10C,MB-339A,AV8BNA,FA-18C_hornet,A-10A,F-4E-45MC,UH-1H,F-5E-3"
+Rockets,Hydra 70 Mk 61 TP,HYDRA_70_MK61,0,Hydra 70 M151,yes,38,"F-16C_50,A-10C"
+Rockets,Hydra 70 WTU-1/B TP,HYDRA_70_WTU1B,0,Hydra 70 M151,yes,7,A-10C
+Rockets,Mk 4 FFAR M156 SM,FFAR M156 WP,0,Hydra 70 M151,yes,76,"A-4E-C,F-4E-45MC"
+Rockets,Mk 4 FFAR Mk 1 HE,FFAR Mk1 HE,0,Hydra 70 M151,yes,38,A-4E-C
+Rockets,SNEB Type 251 F1B HE,SNEB_TYPE251_F1B,0,Hydra 70 M151,yes,36,Mirage-F1CE
+Rockets,SNEB Type 251 H1 HE,SNEB_TYPE251_H1,0,Hydra 70 M151,yes,8,SA342L
+Rockets,SNEB Type 253 F1B HEAT,SNEB_TYPE253_F1B,0,Hydra 70 M151,yes,144,Mirage-F1CE
+Rockets,SNEB Type 256 F1B HE/Frag,SNEB_TYPE256_F1B,0,Hydra 70 M151,yes,144,Mirage-F1CE
+Rockets,S-8OM IL,C_8OM,0,S-8KOM,yes,80,Ka-50_3
+Rockets,S-8TsM SM Orange,C_8CM,0,S-8KOM,yes,160,"Ka-50_3,Ka-50,MiG-29 Fulcrum,Su-25,J-11A"
+Rockets,"S-24A (21) - 180 kg, cumulative unguided rocket",S-24A,0,S-24B,yes,4,MiG-21Bis

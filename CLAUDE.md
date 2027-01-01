@@ -25,12 +25,14 @@ Canonical script sources live in `Scripts/`. The miz archive under `Miz files/` 
 
 `lua5.1 tests/run.lua` runs the fee, MOB defence, CTLD save, surrender and campaign scripts against a small stand-in for DCS. It catches logic errors only. Test in DCS as well.
 
+The players' rules, prices and stock are in `Briefing.MD`. After a price or stock change, update it and run `lua5.1 tools/mission/weapon_table.lua`, which writes `docs/weapons.csv`.
+
 ## Architecture
 
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -52,6 +54,7 @@ dcsCommon → cfxZones → persistence → campaign → cfxMX → bank → cfxOw
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |
 | `bankPenalties.lua` | Deducts coalition funds on aircraft loss, tiered by type |
 | `armamentCost.lua` | Charges player score per weapon on takeoff; kicks if unaffordable after 90 s |
+| `killLog.lua`, `killPoints.lua` | Record kills for the database in `tools/` and hold the proposed points table (`docs/kill-database.md`) |
 | `mobDefences.lua` | Spawns coalition defence groups at MOB zones on start and on capture |
 | `loadzoneMarks.lua` | Places F10 map marks for all `Loadzone *` CTLD zones |
 | `spawn-GC.lua` | F10 map mark commands: `explode` and `spawn-<GroupName>` |
