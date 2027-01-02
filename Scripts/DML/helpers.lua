@@ -9,7 +9,8 @@ LOAD ORDER: after campaign and startForce. Without a campaign this script does n
 FOR PLAYERS (F10 > Buy Helpers)
   The drone, the recon flight and artillery fire need a point: put a mark on the F10 map, visible
   to your side, with the text "drone", "recon" or "fire". The newest one counts. A new
-  "drone" mark also moves a drone that is flying already.
+  "drone" mark also moves a drone that is flying already. Halfway there the recon flight or
+  the drone deletes its mark.
 
 RULES
   - Both sides have the same helpers, aircraft types and prices. One of each at a time.
@@ -359,6 +360,18 @@ end
 
 local function finish(flight) helpers.active[flight.side][flight.kind.id] = nil end
 
+--- Deletes the player's map mark once the flight is halfway to it. It knows the place by then.
+local function clearMark(flight, units)
+    local unit = units[1]
+    if not flight.mark or not unit then return end
+    flight.markFrom = flight.markFrom or dist(vec2(unit:getPoint()), flight.target)
+    if dist(vec2(unit:getPoint()), flight.target) > flight.markFrom / 2 then return end
+    local id, marks = flight.mark, helpers.marks[flight.side]
+    flight.mark = nil
+    if marks[flight.kind.id] and marks[flight.kind.id].id == id then marks[flight.kind.id] = nil end
+    trigger.action.removeMark(id)
+end
+
 --- Every 5 seconds for each flight. States: out, station, unloading, home
 function helpers.follow(flight, now)
     local units, waiting = helpers.manageParts(flight, now)
@@ -376,6 +389,7 @@ function helpers.follow(flight, now)
         for _, part in ipairs(flight.parts) do removePart(part) end
         return finish(flight)
     end
+    clearMark(flight, units)
     if flight.state == "out" then
         for _, unit in ipairs(units) do
             if flight.onUnit then flight.onUnit(flight, unit, now)
@@ -1063,7 +1077,8 @@ function helpers.order(args)
     end
     local problem = helpers.waiting[side][kind.id] and "It is ordered already." or helpers.problem(kind, side, base)
     if problem then return tell(side, kind.name .. ": " .. problem, 15) end
-    local order = { kind = kind, base = base, target = base or kind.place == "mark" and helpers.marks[side][kind.id].point }
+    local order = { kind = kind, base = base, target = base }
+    if kind.place == "mark" then order.target, order.mark = helpers.marks[side][kind.id].point, helpers.marks[side][kind.id].id end
     helpers.waiting[side][kind.id] = order
     timer.scheduleFunction(helpers.carryOut, { side = side, order = order }, timer.getTime() + helpers.cancelSeconds)
     tell(side, "Commander's order: " .. label(kind, base) .. ". It starts in " .. helpers.cancelSeconds
@@ -1079,7 +1094,7 @@ function helpers.carryOut(args)
     helpers.waiting[side][order.kind.id] = nil
     local problem = helpers.problem(order.kind, side, order.base, order.target)
     if problem then return tell(side, order.kind.name .. ": " .. problem .. " Nothing was paid.") end
-    helpers.buy(order.kind, side, order.base, order.target)
+    helpers.buy(order.kind, side, order.base, order.target, order.mark)
 end
 
 function helpers.cancel(side)
@@ -1093,7 +1108,7 @@ function helpers.cancel(side)
     tell(side, "Cancelled: " .. label(order.kind, order.base) .. ". Nothing was paid.", 15)
 end
 
-function helpers.buy(kind, side, base, target)
+function helpers.buy(kind, side, base, target, mark)
     local ok, result, text = pcall(helpers.launch[kind.id], kind, side, kind.price, target)
     if not ok then
         env.error("helpers: " .. kind.name .. ": " .. tostring(result))
@@ -1101,7 +1116,7 @@ function helpers.buy(kind, side, base, target)
     end
     if not result then return tell(side, kind.name .. ": " .. text) end
     bank.withdawFunds(side, kind.price)
-    if type(result) == "table" then helpers.active[side][kind.id] = result end
+    if type(result) == "table" then helpers.active[side][kind.id], result.mark = result, mark end
     local _, balance = bank.getBalance(side)
     tell(side, "Bought: " .. label(kind, base) .. ". Left: §" .. balance .. ".\n" .. text, 30)
     return true
@@ -1167,27 +1182,39 @@ function helpers.events:onEvent(event)
         if event.id == world.event.S_EVENT_MARK_ADDED or event.id == world.event.S_EVENT_MARK_CHANGE then
             helpers.readMark(event)
         elseif event.id == world.event.S_EVENT_MARK_REMOVED then
-            for side = 1, 2 do
-                for word, mark in pairs(helpers.marks[side]) do if mark.id == event.idx then helpers.marks[side][word] = nil end end
-            end
+            helpers.forgetMark(event.idx)
         end
     end)
     if not ok then env.error("helpers: event: " .. tostring(err)) end
 end
 
+--- A mark was deleted or has another text now: don't use it, and don't delete it later
+function helpers.forgetMark(id, newWord)
+    for side = 1, 2 do
+        for word, mark in pairs(helpers.marks[side]) do if mark.id == id and word ~= newWord then helpers.marks[side][word] = nil end end
+        for _, list in ipairs({ helpers.active[side], helpers.waiting[side] }) do
+            for word, user in pairs(list) do if user.mark == id and word ~= newWord then user.mark = nil end end
+        end
+    end
+end
+
 function helpers.readMark(event)
     local word = type(event.text) == "string" and event.text:lower():match("^%s*(%a+)%s*$")
+    helpers.forgetMark(event.idx, word) -- its text may have changed
     if word ~= "drone" and word ~= "recon" and word ~= "fire" or not event.pos then return end
     local side = event.coalition
     if side ~= 1 and side ~= 2 then side = event.initiator and event.initiator.getCoalition and event.initiator:getCoalition() end
     if side ~= 1 and side ~= 2 then return end
+    log("mark " .. word .. " for side " .. side .. ", coalition in the event: " .. tostring(event.coalition))
     local point = { x = event.pos.x, y = event.pos.z }
     helpers.marks[side][word] = { point = point, id = event.idx }
     local order, flight = helpers.waiting[side][word], helpers.active[side][word]
-    if order then order.target = point end -- it hasn't started yet
+    if order then order.target, order.mark = point, event.idx end -- it hasn't started yet
     if flight and flight.moveTo and flight.state ~= "home" then
-        if dist(point, flight.target) > 50 then flight:moveTo(point) end -- DCS can report one mark twice
-        return
+        if flight.mark == event.idx and dist(point, flight.target) < 50 then return end -- DCS can report one mark twice
+        if flight.mark and flight.mark ~= event.idx then trigger.action.removeMark(flight.mark) end -- the old place doesn't count any more
+        flight.mark, flight.markFrom = event.idx, nil
+        return flight:moveTo(point)
     end
     tell(side, "Map mark \"" .. word .. "\" noted. Go on with F10 > Buy Helpers" .. (word == "fire" and " > Orders and status." or "."), 10)
 end

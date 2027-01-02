@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v23**. Its numbers come from the mission file and its scripts. v23 has passed the script tests but hasn't been flown yet.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v24**. Its numbers come from the mission file and its scripts. v24 has passed the script tests but hasn't been flown yet.
 
 **In short**
 
@@ -335,7 +335,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 | **Artillery battery** | §1,200 | 4 M-109 howitzers at a base you hold, reaching about 21 km. Fire them at a map mark, or a Tactical Commander moves and aims them. An ammo truck refills them |
 | **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base. One helicopter getting through is enough to take it |
 
-1. For the drone, the recon flight and artillery fire, first put a mark on the F10 map, visible to your side, with the text **drone**, **recon** or **fire**. The newest one counts.
+1. For the drone, the recon flight and artillery fire, first put a mark on the F10 map, visible to your side, with the text **drone**, **recon** or **fire**. The newest one counts. Halfway there, the drone or the recon flight deletes its mark.
 2. The commander orders it. Everyone on the side sees the order, and it starts 15 seconds later. Until then anyone can choose **Cancel the last order**, and nothing is paid. Pilots see the menu too, because DCS can't hide it from them or tell who clicked, so please leave buying to your commander.
 3. **Orders and status** is open to everyone. It shows what is in use, switches the drone to the next target and fires the artillery.
 

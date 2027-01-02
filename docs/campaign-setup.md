@@ -198,7 +198,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 | `salvo` | `10` | rounds ordered for one fire mission |
 
 - **Where they start:** never at a FARP. Helicopters lift off next to the load zone of the nearest airfield the side holds. One that stands on the ground for 7 minutes starts again in the air. Planes start in the air, high enough for their route: recon and resupply near that airfield, tankers near the free spawn or home base, drones near the place in `droneStart`. Base repair and resupply start from a different airfield than the one they serve.
-- **Tankers** start near the side's free spawn outside the battle, or near its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4). A second `drone` mark moves a drone that is flying already.
+- **Tankers** start near the side's free spawn outside the battle, or near its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4). A second `drone` mark moves a drone that is flying already. Halfway to its target the drone or the recon flight deletes the player's mark.
 - **Limited airfields:** a base with `aircraftOnly` sends only helicopters while it is fought over, because its warehouse has no such planes.
 - **Ground helpers** are saved by `startForce.lua`, so that script now also runs on maps without a starting force. Survivors come back where they stood, with full ammunition.
 - **Flights** don't survive a restart. Each save puts the unused part of their price back into the saved bank account.

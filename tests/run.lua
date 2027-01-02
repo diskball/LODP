@@ -1836,8 +1836,9 @@ local function zone_of(name) return cfxZones.getZoneByName(name) end
 local function buy(id, base, who) -- orders and lets the time to cancel pass
     return said_by(function() helpers.order({ kind = kind_of(id), base = base and zone_of(base), side = who or 2 }); M.run(helpers.cancelSeconds) end)
 end
-local function mark(word, side, x, z)
-    for _, h in ipairs(M.handlers) do h:onEvent({ id = 25, idx = 900, text = word, coalition = side, pos = { x = x, y = 0, z = z } }) end
+local function mark(word, side, x, z, id)
+    M.lines[id or 900] = {}
+    for _, h in ipairs(M.handlers) do h:onEvent({ id = 25, idx = id or 900, text = word, coalition = side, pos = { x = x, y = 0, z = z } }) end
 end
 local function part(side, id, n) return Group.getByName(helpers.active[side][id].parts[n or 1].name) end
 local function put(g, x, z, air, alt) for i, u in ipairs(g:getUnits()) do u.x, u.z, u.air, u.alt, u.speed = x + i * 20, z, air, alt or 0, air and 60 or 0 end end
@@ -1872,6 +1873,17 @@ test("a new mark moves a flying drone, its time runs on", function()
     mark("drone", 2, 0, 405000); eq(f.state, "out", "moves on"); eq(M.said("25 min left"), true, "time left"); eq(#M.spots > 0 and M.spots[#M.spots].gone or #M.spots == 0, true, "laser off")
     local back = helpers.refunds().blue; eq(back > 300 and back < 360, true, "refund " .. back)
     M.run(26 * 60); eq(f.state, "home", "time up on the way")
+end)
+test("a flight deletes its map mark halfway, and only that one", function()
+    helper_world(); mark("recon", 2, 0, 400000, 901); buy("recon"); M.run(11); local g = part(2, "recon"); mark("fire", 2, 0, 312000, 950)
+    put(g, 0, 340000, true, 4500); M.run(6); eq(M.lines[901] ~= nil, true, "not halfway from 300 to 400 km")
+    mark("recon", 2, 0, 410000, 902); put(g, 0, 352000, true, 4500); M.run(6)
+    eq(M.lines[901], nil, "deleted"); eq(M.lines[902] ~= nil, true, "the newer one stays"); eq(helpers.marks[2].recon.id, 902, "for the next flight"); eq(M.lines[950] ~= nil, true, "other marks stay")
+    mark("drone", 2, 0, 400000, 903); buy("drone"); M.run(6); g = part(2, "drone")
+    mark("drone", 2, 0, 380000, 904); eq(M.lines[903], nil, "replaced by a newer one"); put(g, 0, 200000, true, 4500); M.run(6)
+    eq(M.lines[904] ~= nil, true, "halfway counts from where it turned"); put(g, 0, 300000, true, 4500); M.run(6); eq(M.lines[904], nil, "deleted"); eq(helpers.active[2].drone.target.y, 380000, "goes on")
+    holds(said_by(function() M.run(1); mark("drone", 2, 0, 390000, 905) end), "new mark", "moves again"); mark("target", 2, 0, 390000, 905)
+    put(g, 0, 390000, true, 4500); M.run(6); eq(M.lines[905] ~= nil, true, "its text was changed, so it isn't ours")
 end)
 test("a lost flight isn't paid back, a second purchase needs the first one gone", function()
     helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(6); M.run(20)
