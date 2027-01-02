@@ -1833,7 +1833,7 @@ local function helper_world(config)
 end
 local function kind_of(id) for _, k in ipairs(helpers.kinds) do if k.id == id then return k end end end
 local function zone_of(name) return cfxZones.getZoneByName(name) end
-local function buy(id, base, who) return said_by(helpers.order, { kind = kind_of(id), base = base and zone_of(base), group = who or "Ann" }) end
+local function buy(id, base, who) return said_by(helpers.order, { kind = kind_of(id), base = base and zone_of(base), side = who or 2 }) end
 local function mark(word, side, x, z)
     for _, h in ipairs(M.handlers) do h:onEvent({ id = 25, idx = 900, text = word, coalition = side, pos = { x = x, y = 0, z = z } }) end
 end
@@ -1851,12 +1851,12 @@ test("the drone starts on a clear runway, lases what it sees and goes home", fun
     land.getSurfaceType = surface; M.run(6)
     local g = part(2, "drone"); local first = g.data.route.points[1]
     eq(first.type, "TakeOff", "start"); eq(first.action, "From Runway", "start"); eq(first.airdromeId, 1, "airfield")
-    holds(buy("drone"), "one already", "second"); holds(buy("drone", nil, "Rob"), 'text "drone"', "Red has its own mark")
+    holds(buy("drone"), "one already", "second"); holds(buy("drone", nil, 1), 'text "drone"', "Red has its own mark")
     eq(#M.spots, 0, "no laser on the way"); put(g, 0, 396000, true, 4500); M.run(12)
     eq(#M.spots, 1, "laser"); eq(M.spots[1].code, 1688, "code"); eq(M.said("Drone lases"), true, "report")
     local target = Unit.getByName(helpers.active[2].drone.target1)
     eq(target:getCoalition(), 1, "an enemy"); target.z = target.z + 500; M.run(2); eq(M.spots[1].point.z, target.z, "laser follows")
-    helpers.switchTarget("Ann"); eq(M.spots[1].gone, true, "old laser off"); eq(#M.spots, 2, "next target")
+    helpers.switchTarget(2); eq(M.spots[1].gone, true, "old laser off"); eq(#M.spots, 2, "next target")
     eq(helpers.active[2].drone.target1 ~= target:getName(), true, "another target")
     Unit.getByName(helpers.active[2].drone.target1):destroy(); M.run(6); eq(M.said("target destroyed"), true, "kill seen"); eq(#M.spots, 3, "goes on")
     M.run(45 * 60); eq(M.spots[#M.spots].gone, true, "laser off at the end"); eq(#g.orders, 1, "way home")
@@ -1890,15 +1890,33 @@ test("two tankers fly behind the front with their own frequencies", function()
     eq(helpers.active[2].tankers.target.y < 340000, true, "behind the front"); eq(boom.name:find("BLUE TANK") == nil, true, "name isn't scored as a tank")
     put(boom, orbit.params.point.x, orbit.params.point.y, true, 6000); M.run(6)
     eq(boom.orders[1].params.frequency, 261000000, "frequency"); eq(boom.orders[2].params.channel, 61, "TACAN"); eq(boom.orders[2].params.frequency, 1148000000, "TACAN Hz")
-    eq(basket.orders ~= nil, true, "the other one too"); holds(said_by(helpers.showStatus, "Ann"), "on station, 60 min", "status")
+    eq(basket.orders ~= nil, true, "the other one too"); holds(said_by(helpers.showStatus, 2), "on station, 60 min", "status")
 end)
-test("expensive helpers need a second aircraft to confirm, unless there is only one", function()
-    helper_world(); holds(buy("battery", "West3"), "Ann bought", "alone"); eq(bank.acts.blue, 18800, "paid")
-    pilot("Bob", 2)
-    holds(buy("capture", "FARP_3"), "must confirm", "two pilots"); eq(bank.acts.blue, 18800, "not yet")
-    holds(said_by(helpers.confirm, "Ann"), "another aircraft", "the buyer"); holds(said_by(helpers.confirm, "Rob"), "No purchase", "the other side")
-    holds(said_by(helpers.confirm, "Bob"), "Ann and Bob bought", "second pilot"); eq(bank.acts.blue, 17800, "paid")
-    buy("resupply", "West3"); M.run(130); eq(M.said("Nobody confirmed"), true, "time is up"); eq(helpers.waiting[2], nil, "gone")
+test("expensive helpers need a second player to confirm, unless there is only one", function()
+    helper_world(); holds(buy("battery", "West3"), "Bought: Artillery", "alone"); eq(bank.acts.blue, 18800, "paid")
+    M.onSide = { 1, 2, 2 } -- a pilot for each side and a Blue commander, who has no unit
+    holds(buy("capture", "FARP_3"), "must confirm", "two players"); eq(bank.acts.blue, 18800, "not yet")
+    holds(said_by(helpers.confirm, 2), "Too early", "double click"); holds(said_by(helpers.confirm, 1), "No purchase", "the other side"); M.run(11)
+    holds(said_by(helpers.confirm, 2), "Bought: Capture", "second player"); eq(bank.acts.blue, 17800, "paid")
+    buy("resupply", "West3"); holds(said_by(helpers.cancel, 2), "Cancelled: Weapons", "cancel"); M.run(11)
+    holds(said_by(helpers.confirm, 2), "No purchase", "after the cancel"); eq(bank.acts.blue, 17800, "nothing paid")
+    buy("resupply", "West3"); M.run(130); eq(M.said("Nobody confirmed"), true, "time is up"); eq(helpers.waiting[2], nil, "gone"); M.onSide = nil
+end)
+test("the menu belongs to the side and fits on its pages", function()
+    local made = {}
+    local function note(side, title, menu, fn, arg) made[#made + 1] = { side = side, title = title, menu = menu, fn = fn, arg = arg }; return made[#made] end
+    missionCommands.addSubMenuForCoalition, missionCommands.addCommandForCoalition = note, note
+    missionCommands.addSubMenuForGroup = function(_, title) if title == "Buy Helpers" then error("second menu") end; return {} end
+    helper_world()
+    missionCommands.addSubMenuForCoalition, missionCommands.addCommandForCoalition, missionCommands.addSubMenuForGroup = nil, nil, nil
+    local roots, size, bought = {}, {}, nil
+    for _, m in ipairs(made) do
+        if m.title == "Buy Helpers" then roots[#roots + 1] = m.side elseif m.menu then size[m.menu] = (size[m.menu] or 0) + 1 end
+        if m.side == 2 and m.title:find("^Tankers") then bought = said_by(m.fn, m.arg) end
+    end
+    table.sort(roots); eq(table.concat(roots, ","), "1,2", "one menu each")
+    for menu, n in pairs(size) do eq(n <= 10, true, menu.title .. " has " .. n) end
+    holds(bought, "Bought: Tankers", "a click without an aircraft"); eq(bank.acts.blue, 19200, "paid by Blue")
 end)
 test("no sale without money, for a wrong base or after the battle", function()
     helper_world(); bank.acts.blue = 500; holds(buy("tankers"), "Your side has §500", "money"); bank.acts.blue = 20000
@@ -1945,12 +1963,12 @@ end)
 test("a battery fires at the mark within its range and survives a restart", function()
     helper_world(); holds(buy("battery", "West3"), "howitzers stand at West3", "answer")
     local g = Group.getByName(startForce.groups[helpers.saved[2].battery.key].name); eq(#g.units, 4, "guns"); eq(g.units[1].typeName, "M-109", "type")
-    holds(said_by(helpers.fire, "Ann"), 'text "fire"', "without a mark"); mark("fire", 2, 0, 350000); holds(said_by(helpers.fire, "Ann"), "reaches 21 km", "too far")
-    mark("fire", 2, 0, 312000); holds(said_by(helpers.fire, "Ann"), "no shells", "empty")
+    holds(said_by(helpers.fire, 2), 'text "fire"', "without a mark"); mark("fire", 2, 0, 350000); holds(said_by(helpers.fire, 2), "reaches 21 km", "too far")
+    mark("fire", 2, 0, 312000); holds(said_by(helpers.fire, 2), "no shells", "empty")
     for _, u in ipairs(g.units) do u.ammo = { { count = 39, desc = { category = 0 } } } end
-    holds(said_by(helpers.fire, "Ann"), "ordered artillery", "fires"); eq(g.orders[1].id, "FireAtPoint", "task"); eq(g.orders[1].params.point.y, 312000, "target")
+    holds(said_by(helpers.fire, 2), "fire ordered", "fires"); eq(g.orders[1].id, "FireAtPoint", "task"); eq(g.orders[1].params.point.y, 312000, "target")
     g.units[1]:destroy(); persistence.doSaveMission(); force_world(); M.load("helpers"); M.run(5); bank.acts.blue = 20000; pilot("Ann", 2)
-    holds(buy("battery", "West3"), "one already", "after a restart"); holds(said_by(helpers.showStatus, "Ann"), "3 vehicles", "survivors")
+    holds(buy("battery", "West3"), "one already", "after a restart"); holds(said_by(helpers.showStatus, 2), "3 vehicles", "survivors")
     Group.getByName(startForce.groups[helpers.saved[2].battery.key].name):destroy(); M.run(20); eq(M.said("battery was lost"), true, "lost")
 end)
 test("a convoy drives by road to a base its side holds, also after a restart", function()

@@ -177,7 +177,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 - Survivors are saved with their positions. Lost vehicles stay lost until the next battle.
 - Players need the Combined Arms module and a Tactical Commander slot. The mission has three per side.
 
-**Bought helpers.** Load `helpers.lua` right after `startForce.lua`. It adds F10 > Buy Helpers. A trigger zone named `helpersConfig` sets the prices, the same for both sides. A price of 0 takes a helper off the menu.
+**Bought helpers.** Load `helpers.lua` right after `startForce.lua`. It adds F10 > Buy Helpers, one menu for each side, so Tactical Commanders can use it without an aircraft. A trigger zone named `helpersConfig` sets the prices, the same for both sides. A price of 0 takes a helper off the menu.
 
 | Property of `helpersConfig` | Value | Meaning |
 |---|---|---|
@@ -189,7 +189,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 | `convoy` | `900` | price of the convoy |
 | `battery` | `1200` | price of the 4 howitzers |
 | `capture` | `1000` | price of the two capture helicopters |
-| `confirmFrom` | `1000` | from this price on, a pilot in a second aircraft must confirm. 0 turns it off |
+| `confirmFrom` | `1000` | from this price on, a second player must confirm. The script can't tell who clicks a side's menu, so it only refuses a confirmation in the first 10 seconds. 0 turns it off |
 | `droneMinutes` | `45` | time on station |
 | `tankerMinutes` | `60` | time on station |
 | `reconMinutes` | `10` | how long recon marks stay on the F10 map |

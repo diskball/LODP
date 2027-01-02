@@ -16,7 +16,11 @@ RULES
     from the runway once it is clear, helicopters lift off next to the load zone.
     Airfields that offer only some aircraft (aircraftOnly) start helicopters only.
   - A flight does its job only when it gets there. A lost one is not paid back.
-  - From confirmFrom on, a pilot in another aircraft must confirm, unless there is only one.
+  - From confirmFrom on, another player must confirm, unless there is only one.
+  - The menu belongs to the whole side, because Tactical Commanders have no aircraft and so no
+    menu of their own. DCS doesn't tell who clicked: answers go to the whole side, and the script
+    can't check that somebody else confirms. A confirmation in the first confirmWait seconds
+    doesn't count, so that the side can read the request and cancel it.
 
 SAVING
   - The battery, the convoy and landed troops are kept by startForce: survivors come back where
@@ -26,13 +30,13 @@ SAVING
 
 OPTIONAL TRIGGER ZONE "helpersConfig"
   drone, recon, tankers, resupply, repair, convoy, battery, capture   prices, 0 = not for sale
-  confirmFrom     price from which a second pilot must confirm, 0 = never
+  confirmFrom     price from which a second player must confirm, 0 = never
   droneMinutes, tankerMinutes, reconMinutes   time on station, and how long recon marks stay
   salvo           rounds for one fire mission
 --]]
 
 helpers = {}
-helpers.version = "1.0.0"
+helpers.version = "1.1.0"
 helpers.requiredLibs = { "dcsCommon", "cfxZones", "persistence", "campaign", "startForce" } -- bank loads later
 
 -- place: what the buyer names. "mark" a map mark, "own" a base of the side, "neutral" a neutral one
@@ -46,7 +50,7 @@ helpers.kinds = {
     { id = "battery", name = "Artillery battery", price = 1200, place = "own" },
     { id = "capture", name = "Capture helicopters", price = 1000, place = "neutral" },
 }
-helpers.confirmFrom, helpers.confirmTime = 1000, 120
+helpers.confirmFrom, helpers.confirmTime, helpers.confirmWait = 1000, 120, 10
 helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 10, 10
 
 -- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
@@ -75,8 +79,7 @@ helpers.maxFlight = 3 * 3600
 
 helpers.active = { {}, {} }   -- [side][kind id] = flight
 helpers.marks = { {}, {} }    -- [side][word] = { point, id }
-helpers.waiting = {}          -- [side] = purchase that needs a second pilot
-helpers.menus = {}
+helpers.waiting = {}          -- [side] = purchase that needs a second player
 helpers.saved = { { convoy = nil, battery = nil }, {} } -- [side][kind] = { key = startForce key, to = zone name }
 helpers.number = 0
 
@@ -93,15 +96,6 @@ local function minutes(seconds) return math.max(1, math.floor(seconds / 60 + 0.5
 local function tell(side, text, seconds)
     trigger.action.outTextForCoalition(side, text, seconds or 20)
     log("to " .. COLOUR[side] .. ": " .. text)
-end
-local function tellGroup(groupName, text, seconds)
-    local group = groupName and Group.getByName(groupName)
-    if group then trigger.action.outTextForGroup(group:getID(), text, seconds or 15) end
-end
-local function playersOf(groupName)
-    local group, names = groupName and Group.getByName(groupName), {}
-    for _, unit in pairs(group and group:getUnits() or {}) do names[#names + 1] = unit:getPlayerName() end
-    return #names > 0 and table.concat(names, ", ") or "Somebody"
 end
 
 -- ---- bases ------------------------------------------------------------------------
@@ -946,24 +940,21 @@ function helpers.launch.battery(kind, side, price, base)
         .. " km.\nTo fire: put a map mark with the text \"fire\" on the target, then F10 > Buy Helpers > Orders and status > Artillery. A Tactical Commander can move and aim them."
 end
 
-function helpers.fire(groupName)
-    local group = Group.getByName(groupName)
-    local side = group and group:getCoalition()
-    if not side then return end
+function helpers.fire(side)
     local battery, mark = savedGroup(side, "battery"), helpers.marks[side].fire
-    if not battery then return tellGroup(groupName, "Your side has no artillery battery.") end
-    if not mark then return tellGroup(groupName, "First put a mark with the text \"fire\" on the F10 map.") end
+    if not battery then return tell(side, "Your side has no artillery battery.") end
+    if not mark then return tell(side, "First put a mark with the text \"fire\" on the F10 map.") end
     if campaign.nearestState({ x = mark.point.x, y = 0, z = mark.point.y }, true) == "fixed" then
-        return tellGroup(groupName, "No artillery fire on home bases and forward spawn bases.")
+        return tell(side, "No artillery fire on home bases and forward spawn bases.")
     end
     local d = dist(vec2(battery:getUnit(1):getPoint()), mark.point)
     if d > helpers.gunRange then
-        return tellGroup(groupName, string.format("The target is %.1f km from the battery. It reaches %d km. A Tactical Commander can move it closer.", d / 1000, helpers.gunRange / 1000))
+        return tell(side, string.format("The target is %.1f km from the battery. It reaches %d km. A Tactical Commander can move it closer.", d / 1000, helpers.gunRange / 1000))
     end
-    if helpers.ammoLeft(battery) == 0 then return tellGroup(groupName, "The battery has no shells left. An ammo truck next to it refills it.") end
+    if helpers.ammoLeft(battery) == 0 then return tell(side, "The battery has no shells left. An ammo truck next to it refills it.") end
     battery:getController():setTask({ id = "FireAtPoint", params = { point = mark.point, x = mark.point.x, y = mark.point.y, zoneRadius = 100, radius = 100,
         expendQty = helpers.salvo, expendQtyEnabled = true, alt_type = 1 } })
-    tell(side, playersOf(groupName) .. " ordered artillery fire, " .. string.format("%.1f", d / 1000) .. " km from the battery.")
+    tell(side, "Artillery fire ordered, " .. string.format("%.1f", d / 1000) .. " km from the battery.")
 end
 
 function helpers.ammoLeft(group)
@@ -992,44 +983,41 @@ function helpers.problem(kind, side, base)
     if (kind.id == "battery" or kind.id == "convoy") and base.owner == 3 then return base.name .. " is contested." end
 end
 
---- Aircraft with players on a side. Two players in one aircraft share a menu, so they count once.
-local function crews(side)
-    local groups, n = {}, 0
-    for _, unit in pairs(coalition.getPlayers(side) or {}) do
-        local name = unit:getGroup():getName()
-        if not groups[name] then groups[name], n = true, n + 1 end
-    end
-    return n
-end
+local function label(kind, base) return kind.name .. (base and ", " .. base.name or "") .. ", §" .. kind.price end
 
 function helpers.order(args)
-    local group = Group.getByName(args.group)
-    if not group then return end
-    local side, kind, base = group:getCoalition(), args.kind, args.base
+    local side, kind, base = args.side, args.kind, args.base
     local problem = helpers.problem(kind, side, base)
-    if problem then return tellGroup(args.group, kind.name .. ": " .. problem) end
-    if helpers.confirmFrom > 0 and kind.price >= helpers.confirmFrom and crews(side) > 1 then
-        if helpers.waiting[side] then return tellGroup(args.group, "Another purchase is waiting to be confirmed.") end
-        helpers.waiting[side] = { kind = kind, base = base, group = args.group, who = playersOf(args.group), till = timer.getTime() + helpers.confirmTime }
-        return tell(side, playersOf(args.group) .. " wants to buy: " .. kind.name .. (base and " for " .. base.name or "") .. ", §" .. kind.price
-            .. ".\nA pilot in another aircraft must confirm within 2 minutes: F10 > Buy Helpers > Confirm a purchase.", 30)
+    if problem then return tell(side, kind.name .. ": " .. problem, 15) end
+    if helpers.confirmFrom > 0 and kind.price >= helpers.confirmFrom and startForce.countPlayers()[side] > 1 then
+        if helpers.waiting[side] then return tell(side, "Another purchase is waiting to be confirmed.", 15) end
+        local now = timer.getTime()
+        helpers.waiting[side] = { kind = kind, base = base, from = now + helpers.confirmWait, till = now + helpers.confirmTime }
+        return tell(side, "Somebody on your side wants to buy: " .. label(kind, base) .. ".\nAnother player must confirm within 2 minutes: "
+            .. "F10 > Buy Helpers > Confirm a purchase. To stop it: Orders and status > Cancel the purchase.", 30)
     end
-    helpers.buy(kind, side, base, playersOf(args.group), args.group)
+    helpers.buy(kind, side, base)
 end
 
-function helpers.confirm(groupName)
-    local group = Group.getByName(groupName)
-    local side = group and group:getCoalition()
-    local w = side and helpers.waiting[side]
-    if not w then return tellGroup(groupName, "No purchase is waiting.") end
-    if w.group == groupName then return tellGroup(groupName, "A pilot in another aircraft has to confirm.") end
+function helpers.confirm(side)
+    local w = helpers.waiting[side]
+    if not w then return tell(side, "No purchase is waiting.", 15) end
+    if timer.getTime() < w.from then
+        return tell(side, "Too early. Another player can confirm from " .. helpers.confirmWait .. " seconds after the request.", 15)
+    end
     helpers.waiting[side] = nil
     local problem = helpers.problem(w.kind, side, w.base)
     if problem then return tell(side, w.kind.name .. ": " .. problem) end
-    helpers.buy(w.kind, side, w.base, w.who .. " and " .. playersOf(groupName))
+    helpers.buy(w.kind, side, w.base)
 end
 
-function helpers.buy(kind, side, base, who, groupName)
+function helpers.cancel(side)
+    local w = helpers.waiting[side]
+    helpers.waiting[side] = nil
+    tell(side, w and "Cancelled: " .. label(w.kind, w.base) .. ". Nothing was paid." or "No purchase is waiting.", 15)
+end
+
+function helpers.buy(kind, side, base)
     local target = base
     if kind.place == "mark" then target = helpers.marks[side][kind.id].point end
     local ok, result, text = pcall(helpers.launch[kind.id], kind, side, kind.price, target)
@@ -1037,23 +1025,17 @@ function helpers.buy(kind, side, base, who, groupName)
         env.error("helpers: " .. kind.name .. ": " .. tostring(result))
         result, text = nil, "the script failed, see dcs.log. Nothing was paid."
     end
-    if not result then
-        if groupName then tellGroup(groupName, kind.name .. ": " .. text) else tell(side, kind.name .. ": " .. text) end
-        return
-    end
+    if not result then return tell(side, kind.name .. ": " .. text) end
     bank.withdawFunds(side, kind.price)
     if type(result) == "table" then helpers.active[side][kind.id] = result end
     local _, balance = bank.getBalance(side)
-    tell(side, who .. " bought: " .. kind.name .. (base and ", " .. base.name or "") .. ", §" .. kind.price .. ". Left: §" .. balance .. ".\n" .. text, 30)
+    tell(side, "Bought: " .. label(kind, base) .. ". Left: §" .. balance .. ".\n" .. text, 30)
     return true
 end
 
 -- ---- menu and map marks ----------------------------------------------------------------------------
 
-function helpers.showStatus(groupName)
-    local group = Group.getByName(groupName)
-    local side = group and group:getCoalition()
-    if not side then return end
+function helpers.showStatus(side)
     local _, balance = bank.getBalance(side)
     local lines, now = { "HELPERS. Your side has §" .. balance .. "." }, timer.getTime()
     for _, kind in ipairs(helpers.kinds) do
@@ -1068,52 +1050,48 @@ function helpers.showStatus(groupName)
         end
     end
     if #lines == 1 then lines[2] = "None in use." end
-    tellGroup(groupName, table.concat(lines, "\n"), 30)
+    tell(side, table.concat(lines, "\n"), 30)
 end
 
-function helpers.switchTarget(groupName)
-    local group = Group.getByName(groupName)
-    local flight = group and helpers.active[group:getCoalition()].drone
-    if not flight or flight.state ~= "station" then return tellGroup(groupName, "No drone is on station.") end
+function helpers.switchTarget(side)
+    local flight = helpers.active[side].drone
+    if not flight or flight.state ~= "station" then return tell(side, "No drone is on station.") end
     local drone = unitsOf(flight.parts[1])[1]
-    if drone and not helpers.nextTarget(flight, drone, true) then tellGroup(groupName, "The drone sees no target.") end
+    if drone and not helpers.nextTarget(flight, drone, true) then tell(side, "The drone sees no target.") end
 end
 
-function helpers.setMenu(group)
-    local id, name = group:getID(), group:getName()
-    if helpers.menus[id] then missionCommands.removeItemForGroup(id, helpers.menus[id]) end
-    local menu = missionCommands.addSubMenuForGroup(id, "Buy Helpers")
-    helpers.menus[id] = menu
+--- One menu for the whole side, so that Tactical Commanders have it too
+function helpers.setMenu(side)
+    local function add(title, menu, fn, arg) missionCommands.addCommandForCoalition(side, title, menu, fn, arg) end
+    local menu = missionCommands.addSubMenuForCoalition(side, "Buy Helpers")
     for _, kind in ipairs(helpers.kinds) do
         if kind.price > 0 then
             local title = kind.name .. " (" .. kind.price .. ")"
             if kind.place == "own" or kind.place == "neutral" then
-                local sub = missionCommands.addSubMenuForGroup(id, title, menu)
+                local sub = missionCommands.addSubMenuForCoalition(side, title, menu)
                 for _, base in ipairs(helpers.bases()) do
                     -- forward bases are never neutral, and the other side's are never yours
-                    if campaign.zones[base] == "battle" or kind.place == "own" and base.owner == group:getCoalition() then
-                        missionCommands.addCommandForGroup(id, base.name, sub, helpers.order, { kind = kind, base = base, group = name })
+                    if campaign.zones[base] == "battle" or kind.place == "own" and base.owner == side then
+                        add(base.name, sub, helpers.order, { kind = kind, base = base, side = side })
                     end
                 end
             else
-                missionCommands.addCommandForGroup(id, title .. (kind.place == "mark" and ": map mark \"" .. kind.id .. "\"" or ""), menu, helpers.order, { kind = kind, group = name })
+                add(title .. (kind.place == "mark" and ": map mark \"" .. kind.id .. "\"" or ""), menu, helpers.order, { kind = kind, side = side })
             end
         end
     end
-    missionCommands.addCommandForGroup(id, "Confirm a purchase", menu, helpers.confirm, name)
-    local orders = missionCommands.addSubMenuForGroup(id, "Orders and status", menu)
-    missionCommands.addCommandForGroup(id, "Status", orders, helpers.showStatus, name)
-    missionCommands.addCommandForGroup(id, "Drone: next target", orders, helpers.switchTarget, name)
-    missionCommands.addCommandForGroup(id, "Artillery: fire at map mark \"fire\"", orders, helpers.fire, name)
+    add("Confirm a purchase", menu, helpers.confirm, side)
+    local orders = missionCommands.addSubMenuForCoalition(side, "Orders and status", menu)
+    add("Status", orders, helpers.showStatus, side)
+    add("Drone: next target", orders, helpers.switchTarget, side)
+    add("Artillery: fire at map mark \"fire\"", orders, helpers.fire, side)
+    add("Cancel the purchase", orders, helpers.cancel, side)
 end
 
 helpers.events = {}
 function helpers.events:onEvent(event)
     local ok, err = pcall(function()
-        if event.id == world.event.S_EVENT_BIRTH then
-            local unit = event.initiator
-            if unit and unit.getPlayerName and unit:getPlayerName() then helpers.setMenu(unit:getGroup()) end
-        elseif event.id == world.event.S_EVENT_MARK_ADDED or event.id == world.event.S_EVENT_MARK_CHANGE then
+        if event.id == world.event.S_EVENT_MARK_ADDED or event.id == world.event.S_EVENT_MARK_CHANGE then
             helpers.readMark(event)
         elseif event.id == world.event.S_EVENT_MARK_REMOVED then
             for side = 1, 2 do
@@ -1148,6 +1126,7 @@ function helpers.begin()
         for side = 1, 2 do helpers.startConvoy(side) end
     end
     if persistence.active then persistence.registerModule("helpers", { persistData = helpers.saveData }) end
+    for side = 1, 2 do helpers.setMenu(side) end
     timer.scheduleFunction(helpers.watchGround, {}, timer.getTime() + 15)
 end
 
