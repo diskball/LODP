@@ -76,7 +76,7 @@ Free spawns: Blue from Anapa and Sochi, Red from Tbilisi and Nalchik.
 - **One force per battle.** Lost vehicles stay lost on later Sundays, and survivors stay where they stood.
 - The light column has 5 vehicles and a capture takes 4, so it can lose only one.
 
-**Batumi has only some aircraft:** all helicopters, A-10, AV-8B, AJS 37 Viggen, F-4E and every Mirage F1. It's close to Red's bases, so this keeps it from becoming Red's second full airfield. The rule is the same for both sides. Any aircraft may still land, rearm and unload cargo there once your side holds it.
+**Batumi has only some aircraft:** all helicopters, the attack jets A-10, AV-8B and Su-25, and these Cold War jets: Mirage F1, AJS 37 Viggen, F-4E, F-5E, MiG-21, MiG-19, MiG-15, F-86F, F-100D, F-104G and the A-4E-C mod. It's close to Red's bases, so this keeps it from becoming Red's second full airfield. The rule is the same for both sides. Any aircraft may still land, rearm and unload cargo there once your side holds it.
 
 ### Map 2: Blue's last stand
 
@@ -172,7 +172,7 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 |---|---|---|---|---|
 | Anapa, Tbilisi | all | none | yes | 48 |
 | Free spawn just outside the battle | all | none | no | 10 |
-| Batumi | helicopters, A-10, AV-8B, AJS 37, F-4E, Mirage F1 | yes | no | 10 |
+| Batumi | helicopters, attack jets and Cold War jets listed under map 3 | yes | no | 10 |
 | Other campaign airfields | all | yes | no | 10 |
 | FARPs | helicopters | yes | no | 0 |
 

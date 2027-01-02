@@ -1155,9 +1155,12 @@ test("a base with aircraftOnly keeps its aircraft, and others that land there do
             return w
         end
         local function zone(v) return { getStringFromZoneProperty = function() return v end } end
-        campaign = { active = true, airbases = { [zone("helicopters, A-10")] = ab, [zone("")] = world.getAirbases()[1] } }
+        campaign = { active = true, airbases = { [zone("helicopters, A-10, F-104G")] = ab, [zone("")] = world.getAirbases()[1] } }
         persistence = { mainDir = "SG\\Missions\\" }
+        local map = Warehouse.getResourceMap
+        Warehouse.getResourceMap = function() local m = map(); m["F-104G"], m["F-16C_50"] = { 1, 1, 1, 999 }, { 1, 1, 1, 275 }; return m end
     end)
+    eq(held["F-104G"], 100, "F-104G, newer than the mission"); eq(held["F-16C_50"], nil, "F-16C")
     held["A-10C_2"], held["UH-1H"], held["C-130J-30"] = 0, 98, 1; M.run(25)
     eq(held["A-10C_2"], 100, "A-10"); eq(held["UH-1H"], 100, "UH-1H"); eq(held["C-130J-30"], 0, "C-130J")
     M.files[PATH] = 1; M.run(100); eq(M.content[PATH]:find("A-10", 1, true), nil, "aircraft in the save"); eq(#M.errors, 0, "errors")

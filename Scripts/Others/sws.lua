@@ -266,16 +266,37 @@ end
 
 --- Bases that offer only some aircraft: a campaign zone with the property aircraftOnly. The mission's
 --- warehouse holds the allowed types in limited numbers, and those amounts are kept, so the allowed
---- ones never run out. Any other type that lands there and is left behind doesn't become a slot.
+--- ones never run out. Types on the list that are newer than the mission file are added. Any other type that lands there and is left behind doesn't become a slot.
 SWS.aircraftSeconds = 20
+SWS.aircraftAmount = 100
+
+--- Aircraft types whose names begin as in this list, from everything this DCS version knows
+function SWS.aircraftTypes(list)
+  local found, ok, map = {}, pcall(function() return Warehouse.getResourceMap() end)
+  for name, ws in pairs(ok and type(map) == "table" and map or {}) do
+    for start in list:gmatch("[^,]+") do
+      if type(ws) == "table" and ws[1] == 1 and simple(name):find(simple(start), 1, true) == 1 then found[#found + 1] = name end
+    end
+  end
+  return found
+end
+
 function SWS.keepAircraft()
   local kept = {} -- [airbase] = { [type] = amount }
   for theZone, airbase in pairs(campaign and campaign.active and campaign.airbases or {}) do
-    if theZone:getStringFromZoneProperty("aircraftOnly", "") ~= "" then
+    local list = theZone:getStringFromZoneProperty("aircraftOnly", "")
+    if list ~= "" then
       local ok, have = pcall(function() return airbase:getWarehouse():getInventory().aircraft end)
       if ok and have and next(have) then
         kept[airbase] = {}
         for name, amount in pairs(have) do kept[airbase][name] = amount end
+        for _, name in ipairs(SWS.aircraftTypes(list)) do
+          if not have[name] then
+            kept[airbase][name] = SWS.aircraftAmount
+            pcall(function() airbase:getWarehouse():setItem(name, SWS.aircraftAmount) end)
+            env.info("Simple Warehouse Saving: " .. name .. " added at " .. airbase:getName())
+          end
+        end
       else env.error("Simple Warehouse Saving: no aircraft listed at " .. airbase:getName() .. ", so they are not limited") end
     end
   end
