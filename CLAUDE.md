@@ -32,7 +32,7 @@ The players' rules, prices and stock are in `Briefing.MD`. After a price or stoc
 Initialization order matters — modules load sequentially at mission start:
 
 ```
-dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → helpers → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → helpers → awacs → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -51,6 +51,7 @@ dcsCommon → cfxZones → killPoints → killLog → persistence → campaign �
 | `campaign.lua` | Five-map campaign: picks the active map, closes all other zones, moves the front after a win |
 | `startForce.lua` | Places each side's starting ground force for Tactical Commanders and saves its survivors (`docs/campaign-setup.md`) |
 | `helpers.lua` | F10 > Buy Helpers: AI flights, a convoy and artillery bought from the bank. Ground units are saved through `startForce`, flights are refunded in the save |
+| `awacs.lua` | Puts both AWACS on the tracks of the active map, as far from the front as each other |
 | `unitPersistence.lua` | Restores ground/air/ship unit state across server restarts |
 | `CTLD & Menus_refactored.lua` | Moose CTLD helicopter cargo system (troops, vehicles) |
 | `cfxBaseEnforcer.lua` | Kicks players who spawn/land at enemy-controlled airbases |

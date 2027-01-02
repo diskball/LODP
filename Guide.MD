@@ -1,6 +1,6 @@
 # LODP Guide
 
-How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v24**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
+How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v25**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
 
 **Find your part**
 
@@ -112,7 +112,7 @@ EWRS turns your side's radars into text reports. They switch on by themselves wh
 
 - EWRS only reports what a radar of your side sees: air defence sites, early warning radars, ships and the AWACS. Mountains hide aircraft.
 - Lose those radars and you lose the picture. A bought **EWR** (§550) or **Sborka** (§150) fills a gap.
-- The AWACS also answers on the radio: Blue **305.0 MHz AM**, Red **304.0 MHz AM**.
+- The AWACS also answers on the radio: Blue **305.0 MHz AM**, Red **304.0 MHz AM**. Both stay about 150 km from the front line as it is at the start of a battle.
 - **Toggle Training Mode** tells you which enemy radars see you. That helps you learn to fly below them.
 
 ---
@@ -500,6 +500,7 @@ State on 2 January 2027. The helper tests were flown in v22. Helpers are new, so
 | Tankers reaching their track | Refuelling from them |
 | Capture helicopters crossing the ridge and taking GJ21, although one crashed into the other | Their new landing places, and disappearing after they unload |
 | | The new air starts of helper planes, moving the drone, its target marks, and the deletion of used marks |
+| | The new AWACS tracks |
 
 The steps for CTLD and the C-130J come from the mission's scripts, and the steps for cargo flights from DCS's own cargo guide for the CH-47F. They haven't been checked in this mission.
 

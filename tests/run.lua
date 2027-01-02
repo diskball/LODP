@@ -1805,6 +1805,25 @@ test("a new battle brings a fresh force", function()
     M.save.campaign.layout = "other"; force_world(); eq(left("BLUE Strike group"), 7, "Blue strike")
 end)
 
+-- ---- AWACS tracks -----------------------------------------------------------------------------
+test("the AWACS moves to the track of the active map and keeps its orders", function()
+    local function track(name, map, x, z, heading) return M.zone(name, x, z, { awacs = "AWACS-BLUE", campaignMap = map, heading = heading, length = 80 }) end
+    local function begin(x, z)
+        start_campaign(nil, { track("West", 3, -100000, 300000, 90), track("Other", 4, -100000, 500000, 0) })
+        local function point(y) return { x = x, y = y, alt = 10000, type = "Turning Point", task = { id = "ComboTask", params = { tasks = { { id = "AWACS" } } } } } end
+        env.mission.coalition.blue.country[1].plane = { group = { { name = "AWACS-BLUE", frequency = 305, x = x, y = z - 40000, units = { { name = "AWACS-BLUE-1", type = "E-3A", x = x, y = z - 40000, heading = 0, psi = 0 } },
+            route = { points = { point(z - 40000), point(z + 40000) } } } } }
+        M.addGroup({ name = "AWACS-BLUE", side = 2, category = 0, x = x, z = z })
+        M.load("awacs"); M.run(3); return Group.getByName("AWACS-BLUE").data
+    end
+    local g = begin(0, 250000); eq(g ~= nil, true, "moved")
+    eq(math.abs(g.route.points[1].x + 100000) < 1, true, "x"); eq(math.abs(g.route.points[1].y - 260000) < 1, true, "start"); eq(math.abs(g.route.points[2].y - 340000) < 1, true, "end")
+    eq(g.units[1].y, g.route.points[1].y, "the plane too"); eq(math.abs(g.units[1].heading - math.pi / 2) < 0.001, true, "heading"); eq(g.frequency, 305, "radio"); eq(g.route.points[1].task.params.tasks[1].id, "AWACS", "orders")
+    eq(env.mission.coalition.blue.country[1].plane.group[1].x, 0, "mission data unchanged")
+    eq(begin(-100000, 300000), nil, "already there: left alone")
+    env.mission.coalition.blue.country[1].plane = nil; awacs.begin(); eq(M.said("needs a plane group"), true, "no group: says so")
+end)
+
 -- ---- bought helpers ---------------------------------------------------------------------------
 -- Map 3: Blue holds West3 (MOB, 300 km), Red East3 (400 km), FARP_3 (350 km) is neutral here.
 -- West2 (Blue) and West4 (Red) are the forward bases.

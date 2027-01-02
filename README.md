@@ -47,7 +47,7 @@ See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development g
 Scripts load in this order at mission start:
 
 ```
-dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → helpers → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → helpers → awacs → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -72,6 +72,7 @@ dcsCommon → cfxZones → killPoints → killLog → persistence → campaign �
 | `armamentCost.lua` | DML | Sortie fees (aircraft + weapons) charged at takeoff |
 | `startForce.lua` | DML | Starting ground force for Tactical Commanders, map 3 |
 | `helpers.lua` | DML | Helpers bought with coalition money: drone, recon, tankers, resupply, base repair, convoy, artillery, capture helicopters |
+| `awacs.lua` | DML | Puts both AWACS on the tracks of the active map |
 | `killLog.lua`, `killPoints.lua` | DML | Kill events for the [kill database](docs/kill-database.md) |
 | `mobDefences.lua` | DML | Spawns AI defence groups at MOB zones |
 | `loadzoneMarks.lua` | DML | F10 map marks for CTLD loadzones |

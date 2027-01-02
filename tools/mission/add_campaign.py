@@ -3,7 +3,7 @@
 Usage: python3 -I add_campaign.py SOURCE.miz TARGET.miz REPO_DIR [SAVE_DIR]
 Follows docs/campaign-setup.md. Edits only the text that has to change. SOURCE is
 never written. The .miz holds game master password hashes: keep it out of git."""
-import os, re, sys, zipfile
+import math, os, re, sys, zipfile
 from math import hypot
 
 TOK = re.compile(r'\s*(?:(\{)|(\})|(,)|(=)|(\[)|(\])|"((?:[^"\\]|\\.|\\\n)*)"|([-+]?[0-9][-+0-9.eE]*)|(true|false|nil))', re.S)
@@ -119,6 +119,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     shop = dict(re.findall(r'^\| `(drone|recon|tankers|resupply|repair|convoy|battery|capture|cancelSeconds|droneMinutes|tankerMinutes|tankerSouth|reconMinutes|salvo|droneStart\d)` \| `(.+?)`', guide, re.M))
     assert len(shop) == 15, shop
     forces = re.findall(r'^\| `(Start_(\d)_\w+)` \| (?:at `(.+?)`|x (-?\d+), y (-?\d+)) \| (\w+) \| ([^|]+?) \| ([^|]+?) \| `(.+?)` \| *(\d*) *\| *(\d*) *\|', guide, re.M)
+    tracks = re.findall(r'^\| `(AWACS_(\d)_\w+)` \| x (-?\d+), y (-?\d+) \| (\d+) \| (\d+) \| `(.+?)` \|', guide, re.M); assert len(tracks) == 6, tracks
     only = dict(re.findall(r'^\| `(\w+)` \| `aircraftOnly` = `(.+?)`', guide, re.M))
     for n in want:
         if n.startswith('FARP_') and 'FARP' in only: only[n] = only['FARP']
@@ -198,6 +199,19 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         extra.append({**new, 'name': name, 'zoneId': key, 'radius': 300, 'x': byname[at_]['x'] if at_ else int(x), 'y': byname[at_]['y'] if at_ else int(y),
             'properties': as_list({'key': k, 'value': v} for k, v in values.items() if v)})
     log('ground forces:', len(forces))
+    # each map has its own AWACS tracks. The groups start on those of startMap, awacs.lua moves them on the others
+    for name, map_, x, y, heading, length, group in tracks:
+        key += 1; x, y = int(x), int(y)
+        values = {'awacs': group, 'campaignMap': map_, 'heading': heading, 'length': length}
+        extra.append({**new, 'name': name, 'zoneId': key, 'radius': 1000, 'x': x, 'y': y, 'properties': as_list({'key': k, 'value': v} for k, v in values.items())})
+        if map_ != config['startMap']: continue
+        g = groups[group]; h = math.radians(int(heading)); half = int(length) * 500; points = g['route']['points']; assert len(points) == 2, group
+        ends = [(x + s * math.cos(h) * half, y + s * math.sin(h) * half) for s in (-1, 1)]
+        for o, end in [(points[1], 0), (points[2], 1), (g, 0)] + [(u, 0) for u in g['units'].values()]:
+            for k, v in zip('xy', ends[end]): a, b = o.at[k]; M.put(a, b, repr(round(v, 3)))
+        for u in g['units'].values():
+            for k, v in (('heading', h), ('psi', -h)): a, b = u.at[k]; M.put(a, b, repr(v))
+        log(group, 'moved to', name)
     n = max(zones) + 1; at = zones.end - 1
     at = M.text.rindex('\n', 0, at) + 1
     M.put(at, at, ''.join('\t\t\t[%d] = %s, -- end of [%d]\n' % (n + i, lua(z, 3), n + i) for i, z in enumerate([new] + extra)))
@@ -233,7 +247,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     num = max([m['maxDictId']] + [int(x) for k in res for x in re.findall(r'(\d+)$', str(k))]) + 1
     files['l10n/DEFAULT/startForce.lua'] = open(repo + '/Scripts/DML/startForce.lua', 'rb').read()
     files['l10n/DEFAULT/helpers.lua'] = open(repo + '/Scripts/DML/helpers.lua', 'rb').read()
-    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num; num += 1; hk = 'ResKey_Action_%d' % num
+    files['l10n/DEFAULT/awacs.lua'] = open(repo + '/Scripts/DML/awacs.lua', 'rb').read()
+    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num; num += 1; hk = 'ResKey_Action_%d' % num; num += 1; wk = 'ResKey_Action_%d' % num
     # kill recording: killPoints then killLog, right after cfxZones (docs/kill-database.md)
     kill = {}
     for f in ('killPoints.lua', 'killLog.lua'):
@@ -241,7 +256,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         files['l10n/DEFAULT/' + f] = open(repo + '/Scripts/DML/' + f, 'rb').read()
         num += 1; kill['ResKey_Action_%d' % num] = f
     a, b = m.at['maxDictId']; M.put(a, b, str(num))
-    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', hk: 'helpers.lua', **kill}.items())); R.done()
+    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', hk: 'helpers.lua', wk: 'awacs.lua', **kill}.items())); R.done()
     files['l10n/DEFAULT/mapResource'] = R.text.encode()
 
     # --- load order: zones, persistence, campaign, the rest as it was
@@ -251,12 +266,12 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     assert any(x.get('file') == zk for x in acts), 'cfxZones and persistence are in different triggers'
     p = next(x for x in acts if x.get('file') == pk); acts.remove(p)
     i = next(i for i, x in enumerate(acts) if x.get('file') == zk) + 1
-    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk, hk]]
+    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk, hk, wk]]
     a, b = rule.at['actions']; M.put(a, b, lua(as_list(acts), 3).lstrip())
     line = m['trig']['actions'][idx]
     call = 'a_do_script_file(getValueResourceByKey(\\"%s\\"));'
     assert line.count(call % pk) == 1 and line.count(call % zk) == 1
-    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk, hk]))
+    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk, hk, wk]))
     a, b = m['trig']['actions'].at[idx]; M.put(a, b, '"' + line + '"')
     M.done(); files['mission'] = M.text.encode()
 
