@@ -158,6 +158,10 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         for i, (north, east) in enumerate(sites, 1):
             key += 1
             extra.append({**model, 'name': 'MOB_DEFENCES_%s_%d' % (base_, i), 'zoneId': key, 'x': byname[base_]['x'] + north, 'y': byname[base_]['y'] + east})
+    # The load zone of GJ21 lies on a 31 degree slope, where nobody can land. It goes to level ground near the FARP
+    lz = byname['Loadzone GJ21']
+    for k, v in (('x', -149552), ('y', 607652)): a, b = lz.at[k]; M.put(a, b, repr(v))
+    log('Loadzone GJ21 moved to level ground')
     # Red Factory 2 and the building on it go to the middle of map 4
     fz = byname['Red Factory 2']; dx, dy = -71737 - fz['x'], 789740 - fz['y']; moved = 0
     def shift(o):

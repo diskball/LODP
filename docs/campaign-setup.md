@@ -112,6 +112,7 @@ Changes that make the two sides equal:
 | `Gudauta`, `Nalchik` | also `garrisonAtStart` = `true`: the attacker's airfield starts with a garrison on maps 2 and 4. On map 3 Nalchik is a forward base and gets none |
 | `Blue Factory 2`, `Red Factory 2` | `garrison` = `true` and `garrisonAtStart` = `true`: each starts with the side that was pushed back onto its map, and with a garrison |
 | `Red Factory 2` | move the zone and its building to about 43.95 N, 44.08 E, about as far from FARP_LP87 as from Mozdok |
+| `Loadzone GJ21` | move it to x -149552, y 607652, about 700 m from the FARP. Its old place is a 31 degree slope, where helicopters can't land to load |
 
 The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a JTAC and gets nothing.
 
@@ -199,6 +200,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 
 - **Where they start:** never at a FARP. Helicopters lift off next to the load zone of the nearest airfield the side holds. One that stands on the ground for 7 minutes starts again in the air. Planes start in the air, high enough for their route: recon and resupply near that airfield, tankers near the free spawn or home base, drones near the place in `droneStart`. Base repair and resupply start from a different airfield than the one they serve.
 - **Tankers** start near the side's free spawn outside the battle, or near its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4). A second `drone` mark moves a drone that is flying already. Halfway to its target the drone or the recon flight deletes the player's mark.
+- **Landings:** capture and repair helicopters, and the howitzers, get a place with less than 5 degrees of slope (`helpers.maxSlope`), first near the load zone and then around the base. The script checks units and buildings, but DCS doesn't report trees. The two capture helicopters start a minute apart and get places at least 150 m apart. Each aircraft is taken off the map 30 seconds after it has unloaded, which takes a minute.
 - **Limited airfields:** a base with `aircraftOnly` sends only helicopters while it is fought over, because its warehouse has no such planes.
 - **Ground helpers** are saved by `startForce.lua`, so that script now also runs on maps without a starting force. Survivors come back where they stood, with full ammunition.
 - **Flights** don't survive a restart. Each save puts the unused part of their price back into the saved bank account.

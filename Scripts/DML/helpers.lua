@@ -69,7 +69,7 @@ helpers.aircraft = {
     basket = { type = "KC135MPRS", task = "Refueling", speed = 205, fuel = 55000, cruise = 4900, climb = 0.04, clear = 900 },
     plane = { type = "C-130", task = "Transport", speed = 140, fuel = 12000, cruise = 3000, climb = 0.05, clear = 600, flares = 60 },
     cargo = { type = "CH-47D", task = "Transport", speed = 62, fuel = 3600, cruise = 0, climb = 0.07, clear = 250, flares = 60, helicopter = true },
-    troops = { type = "UH-60A", task = "Transport", speed = 60, fuel = 1100, cruise = 0, climb = 0.07, clear = 250, flares = 30, helicopter = true, count = 2 },
+    troops = { type = "UH-60A", task = "Transport", speed = 60, fuel = 1100, cruise = 0, climb = 0.07, clear = 250, flares = 30, helicopter = true },
 }
 helpers.radio = { -- by side
     { boom = { mhz = 251, channel = 51, sign = "RBM" }, basket = { mhz = 252, channel = 52, sign = "RBK" }, laser = 1687 },
@@ -81,6 +81,11 @@ helpers.gunRange = 21000      -- metres, an M-109 reaches about 22 km
 helpers.seeRadius = 8000      -- metres around its mark that the drone searches
 helpers.reconRadius = 10000
 helpers.takeoffWait = 420     -- a helicopter still on the ground after this many seconds starts again in the air
+helpers.maxSlope = 5          -- degrees, steeper ground is not used for landings and howitzers
+helpers.maxHover = 150        -- metres above the ground from which a helicopter that can't set down unloads
+helpers.landingGap = 150      -- metres between the landing places of two helicopters
+helpers.groupGap = 60         -- seconds between the start of the first and the second one
+helpers.stayTime = 30         -- seconds after unloading until the aircraft is taken off the map
 helpers.unloadTime = 60       -- seconds on the ground before the cargo counts
 helpers.maxFlight = 3 * 3600
 
@@ -173,25 +178,54 @@ function helpers.loadZone(base)
     return best
 end
 
---- A clear place near a point in a base: dry, off runways and parking, nobody within 20 m.
---- offsets: where the units stand around it
-function helpers.clearSpot(base, side, centre, radius, offsets)
-    local best, most
-    for _ = 1, 25 do
-        local p = dcsCommon.findClearPoint(side == 1 and "GARRISON_RED" or "GARRISON_BLUE", base, centre, radius, true)
-        local free = 0
-        for _, o in ipairs(offsets) do if startForce.isFree({ x = p.x + o.x, y = p.y + o.y }, side) then free = free + 1 end end
-        if not most or free > most then best, most = p, free end
-        if free == #offsets then break end
-        centre, radius = base:getPoint(), math.max(radius, 900)
+--- Steepest slope around a point, in degrees, for something about 30 m wide
+function helpers.slope(p)
+    local h, worst = land.getHeight(p), 0
+    for i = 1, 8 do
+        for _, r in ipairs({ 10, 25 }) do
+            local q = { x = p.x + r * math.cos(i * math.pi / 4), y = p.y + r * math.sin(i * math.pi / 4) }
+            worst = math.max(worst, math.abs(land.getHeight(q) - h) / r)
+        end
+    end
+    return math.deg(math.atan(worst))
+end
+
+--- A clear, level place near a point in a base: dry, off runways and parking, nobody within 20 m,
+--- no slope above maxSlope. First near the point, then around the base. If there is none, the one
+--- with the most room and then the least slope.
+--- offsets: where the units stand around it. taken: places to stay landingGap metres away from
+function helpers.clearSpot(base, side, centre, radius, offsets, taken)
+    local best, score
+    for try = 1, 60 do
+        local p = dcsCommon.findClearPoint(side == 1 and "GARRISON_RED" or "GARRISON_BLUE", base, centre, radius, try == 1)
+        local free, steep = 0, 0
+        for _, o in ipairs(offsets) do
+            local q = { x = p.x + o.x, y = p.y + o.y }
+            if startForce.hasRoom(q) and not helpers.nearHouse(q) then free = free + 1 end
+            steep = math.max(steep, helpers.slope(q))
+        end
+        for _, other in ipairs(taken or {}) do if dist(p, other) < helpers.landingGap then free = free - 1 end end
+        local value = free * 100 - math.max(steep, helpers.maxSlope)
+        if not score or value > score then best, score = p, value end
+        if free == #offsets and steep <= helpers.maxSlope then break end
+        if try == 10 then centre, radius = base:getPoint(), math.max(radius, 900) end
     end
     return best
 end
 
---- Where a helicopter lands at a base
-function helpers.landingPoint(base, side)
-    local pad = helpers.loadZone(base)
-    return dcsCommon.findClearPoint(side == 1 and "RIFLER" or "RIFLEB", base, (pad or base):getPoint(), pad and 150 or 900, true)
+--- Is a building of the map within 30 m? DCS doesn't report trees.
+function helpers.nearHouse(p)
+    local found = false
+    pcall(world.searchObjects, Object.Category.SCENERY, { id = world.VolumeType.SPHERE,
+        params = { point = { x = p.x, y = land.getHeight(p), z = p.y }, radius = 30 } }, function() found = true; return false end)
+    return found
+end
+
+--- Places for n helicopters to land at a base, apart from each other
+function helpers.landingPoints(base, side, n)
+    local pad, places = helpers.loadZone(base), {}
+    for i = 1, n do places[i] = helpers.clearSpot(base, side, (pad or base):getPoint(), pad and 150 * i or 900, { { x = 0, y = 0 } }, places) end
+    return places
 end
 
 -- ---- routes -----------------------------------------------------------------------
@@ -302,7 +336,8 @@ end
 function helpers.manageParts(flight, now)
     local alive, waiting = {}, false
     for _, part in ipairs(flight.parts) do
-        if not part.spawned then
+        if not part.spawned and now - flight.bought < (part.delay or 0) then waiting = true
+        elseif not part.spawned then
             if not helpers.spawnPart(flight, part) then
                 part.tries = (part.tries or 0) + 1
                 if part.tries > 3 then part.failed = true end
@@ -330,19 +365,37 @@ function helpers.manageParts(flight, now)
     return alive, waiting
 end
 
---- Is this unit down at the flight's target? Also counts helicopters that hover there for three
---- minutes because they can't set down.
-local function isDown(flight, unit, now)
+--- Is this part of a flight down where it should land? Also counts helicopters that hover there for
+--- three minutes because they can't set down.
+local function isDown(part, unit, now)
     local p = unit:getPoint(); local q, v = vec2(p), unit:getVelocity()
     local speed = math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2)
-    local craft = helpers.aircraft[flight.parts[1].craft]
-    if not craft.helicopter then return not unit:inAir() and speed < 15 and dist(q, flight.target) < 4000 end
-    if dist(q, flight.target) > 700 then return false end
+    if not helpers.aircraft[part.craft].helicopter then return not unit:inAir() and speed < 15 and dist(q, part.target) < 4000 end
+    if dist(q, part.target) > 700 then return false end
     if not unit:inAir() and speed < 3 then return true end
-    if p.y - land.getHeight(q) < 80 and speed < 8 then
-        flight.hover = flight.hover or now
-        return now - flight.hover > 180
+    if p.y - land.getHeight(q) < helpers.maxHover and speed < 8 then
+        part.hover = part.hover or now
+        return now - part.hover > 180
     end
+end
+
+--- Each aircraft lands, unloads for unloadTime and disappears, so that the place is free again.
+--- Taking it off the map this way is no loss and no kill.
+local function unload(flight, now)
+    local left = false
+    for _, part in ipairs(flight.parts) do
+        local unit = not part.gone and unitsOf(part)[1]
+        if unit and part.delivered then
+            if now - part.delivered >= helpers.stayTime then removePart(part) end
+        elseif unit and not part.downSince then
+            if isDown(part, unit, now) then part.downSince = now end
+        elseif unit and now - part.downSince >= helpers.unloadTime then
+            part.delivered, flight.delivered = now, true
+            tell(flight.side, flight.deliver(unit), 30)
+        end
+        left = left or not part.delivered and not part.gone and not part.failed
+    end
+    if flight.delivered and not left then flight.state = "home" end
 end
 
 function helpers.sendHome(flight, units)
@@ -382,7 +435,7 @@ function helpers.follow(flight, now)
         if failed then
             bank.addFunds(flight.side, flight.price)
             tell(flight.side, flight.kind.name .. ": DCS could not place the aircraft. §" .. flight.price .. " is back in the bank.")
-        elseif flight.state ~= "home" then tell(flight.side, "Your " .. flight.kind.name:lower() .. (flight.kind.id == "tankers" and " were" or " was") .. " lost.") end
+        elseif flight.state ~= "home" and not flight.delivered then tell(flight.side, "Your " .. flight.kind.name:lower() .. (flight.kind.id == "tankers" and " were" or " was") .. " lost.") end
         return finish(flight)
     end
     if now - flight.bought > helpers.maxFlight then
@@ -392,9 +445,8 @@ function helpers.follow(flight, now)
     clearMark(flight, units)
     if flight.state == "out" then
         for _, unit in ipairs(units) do
-            if flight.onUnit then flight.onUnit(flight, unit, now)
-            elseif flight.deliver then
-                if isDown(flight, unit, now) then flight.state, flight.downSince = "unloading", now end
+            if flight.deliver then unload(flight, now) break
+            elseif flight.onUnit then flight.onUnit(flight, unit, now)
             elseif flight.state == "out" and dist(vec2(unit:getPoint()), flight.target) < 6000 then
                 flight.near = flight.near or now -- it also has to be up there, unless it can't climb that high
                 if unit:getPoint().y > flight.height - 1000 or now - flight.near > 300 then
@@ -403,15 +455,13 @@ function helpers.follow(flight, now)
                 end
             end
         end
-    elseif flight.state == "unloading" and now - flight.downSince >= helpers.unloadTime then
-        tell(flight.side, flight.deliver(flight, units), 30)
-        flight.state, flight.leaveAt = "home", not helpers.aircraft[flight.parts[1].craft].helicopter and now + 120
     elseif flight.state == "station" then
         if flight.work then flight.work(flight, units, now) end
     elseif flight.state == "home" then
         for _, part in ipairs(flight.parts) do
             local unit = unitsOf(part)[1]
-            if unit and (flight.leaveAt and now >= flight.leaveAt or not flight.leaveAt and dist(vec2(unit:getPoint()), flight.home) < 5000) then removePart(part) end
+            if flight.deliver then unload(flight, now) break end
+            if unit and dist(vec2(unit:getPoint()), flight.home) < 5000 then removePart(part) end
         end
     end
     -- a drone on its way to a new mark has used part of its time already
@@ -442,10 +492,10 @@ function helpers.refunds()
     local back, now = { red = 0, blue = 0 }, timer.getTime()
     for side = 1, 2 do
         for _, flight in pairs(helpers.active[side]) do
-            local share = (flight.state == "out" or flight.state == "unloading") and 1 or 0
+            local share = flight.state == "out" and 1 or 0
             if flight.stationUntil and flight.state ~= "home" then share = math.max(0, flight.stationUntil - now) / (flight.minutes * 60) end
             local left = 0
-            for _, part in ipairs(flight.parts) do if not part.spawned or #unitsOf(part) > 0 then left = left + 1 end end
+            for _, part in ipairs(flight.parts) do if not part.delivered and (not part.spawned or #unitsOf(part) > 0) then left = left + 1 end end
             back[NAMES[side]] = back[NAMES[side]] + math.floor(flight.price * share * left / #flight.parts)
         end
     end
@@ -781,33 +831,36 @@ function helpers.setBeacon(part)
         channel = r.channel, modeChannel = "Y", AA = true, callsign = r.sign, bearing = true } })
 end
 
---- A flight that lands at a base and unloads. deliver(flight, units) returns the message
-local function cargoFlight(kind, side, price, base, id, title, deliver)
+--- Flights that land at a base and unload, count aircraft one after the other. deliver(unit)
+--- does the job of one of them and returns the message
+local function cargoFlight(kind, side, price, base, id, title, count, deliver)
     local craft = helpers.aircraft[id]
     local origin = helpers.findOrigin(side, vec2(base:getPoint()), craft, base)
     if not origin then return nil, "Your side holds no other airfield it could start from." end
-    local target = craft.helicopter and helpers.landingPoint(base, side) or vec2(campaign.airbases[base]:getPoint())
-    local flight = newFlight(kind, side, price, target, craft.helicopter and liftOff(origin, side) or vec2(origin:getPoint()), (craft.helicopter and "at " or "near ") .. origin.name)
+    local targets = craft.helicopter and helpers.landingPoints(base, side, count) or { vec2(campaign.airbases[base]:getPoint()) }
+    local flight = newFlight(kind, side, price, targets[1], craft.helicopter and liftOff(origin, side) or vec2(origin:getPoint()), (craft.helicopter and "at " or "near ") .. origin.name)
     flight.base, flight.deliver = base, deliver
-    local part = { craft = id, name = partName(side, title), points = {} }
-    part.start = not craft.helicopter and airStart(flight.home, id) or nil
-    local route, height = helpers.findRoute(part.start or flight.home, target, craft)
-    if part.start then part.start.alt = height + part.start.up end
-    for i, p in ipairs(route) do part.points[i] = waypoint(p, craft) end
-    if craft.helicopter then
-        part.points[#route] = waypoint({ x = target.x, y = target.y, alt = land.getHeight(target) + 100 }, craft,
-            { { id = "Land", params = { point = target, durationFlag = true, duration = helpers.unloadTime + 60 } } })
-        wayBack(part.points, flight, craft, target)
-    else
-        local last = part.points[#route]
-        last.type, last.action, last.alt, last.airdromeId = "Land", "Landing", land.getHeight(target), campaign.airbases[base]:getID()
+    for n, target in ipairs(targets) do
+        local home = { x = flight.home.x + (n - 1) * 50, y = flight.home.y + (n - 1) * 50 }
+        local part = { craft = id, name = partName(side, title), points = {}, target = target, delay = (n - 1) * helpers.groupGap,
+            start = craft.helicopter and home or airStart(home, id) }
+        local route, height = helpers.findRoute(part.start, target, craft)
+        if not craft.helicopter then part.start.alt = height + part.start.up end
+        for i, p in ipairs(route) do part.points[i] = waypoint(p, craft) end
+        if craft.helicopter then
+            part.points[#route] = waypoint({ x = target.x, y = target.y, alt = land.getHeight(target) + 100 }, craft,
+                { { id = "Land", params = { point = target, durationFlag = true, duration = 600 } } })
+        else
+            local last = part.points[#route]
+            last.type, last.action, last.alt, last.airdromeId = "Land", "Landing", land.getHeight(target), campaign.airbases[base]:getID()
+        end
+        flight.parts[n] = part
     end
-    flight.parts = { part }
     return flight, arrival(flight) .. " It has to land at " .. base.name .. "."
 end
 
 function helpers.launch.resupply(kind, side, price, base)
-    return cargoFlight(kind, side, price, base, isAirfield(base) and "plane" or "cargo", "Resupply", function()
+    return cargoFlight(kind, side, price, base, isAirfield(base) and "plane" or "cargo", "Resupply", 1, function()
         if helpers.holder(base) ~= side then return "The resupply flight landed at " .. base.name .. ", but your side doesn't hold it any more. The weapons are lost." end
         local ok, count = pcall(SWS.restock, campaign.airbases[base])
         if not ok then env.error("helpers: resupply: " .. tostring(count)); count = 0 end
@@ -867,7 +920,7 @@ end
 function helpers.launch.repair(kind, side, price, base)
     local damage = helpers.findDamage(base, side)
     if #damage == 0 then return nil, "Nothing is missing at " .. base.name .. "." end
-    local flight, text = cargoFlight(kind, side, price, base, "cargo", "Repair flight", function()
+    local flight, text = cargoFlight(kind, side, price, base, "cargo", "Repair flight", 1, function()
         if helpers.holder(base) ~= side then return "The repair flight landed at " .. base.name .. ", but your side doesn't hold it any more." end
         local now = helpers.findDamage(base, side)
         for _, e in ipairs(now) do
@@ -896,13 +949,9 @@ function helpers.dropTroops(side, unit)
 end
 
 function helpers.launch.capture(kind, side, price, base)
-    return cargoFlight(kind, side, price, base, "troops", "Capture flight", function(flight, units)
-        if base.owner == 3 - side then return "The enemy took " .. base.name .. " first. The helicopters bring their troops home." end
-        local count = 0
-        for _, unit in ipairs(units) do
-            if dist(vec2(unit:getPoint()), flight.target) < 1500 then count = count + helpers.dropTroops(side, unit) end
-        end
-        return count .. " soldiers landed at " .. base.name .. "." .. (count < 4 and " That is too few to take it." or "")
+    return cargoFlight(kind, side, price, base, "troops", "Capture flight", 2, function(unit)
+        if base.owner == 3 - side then return "The enemy holds " .. base.name .. ". The troops of your helicopter stay on board." end
+        return helpers.dropTroops(side, unit) .. " soldiers landed at " .. base.name .. "."
     end)
 end
 
@@ -1131,7 +1180,7 @@ function helpers.showStatus(side)
         local flight, ground = helpers.active[side][kind.id], savedGroup(side, kind.id)
         if flight then
             local state = flight.state == "station" and "on station, " .. minutes(flight.stationUntil - now) .. " left"
-                or flight.state == "out" and "on the way" or flight.state == "unloading" and "unloading" or "going home"
+                or flight.state == "out" and "on the way" or flight.deliver and "has unloaded" or "going home"
             lines[#lines + 1] = kind.name .. ": " .. state .. (flight.base and " (" .. flight.base.name .. ")" or "") .. (flight.info and "\n" .. flight.info or "")
         elseif ground then
             lines[#lines + 1] = kind.name .. ": " .. #ground:getUnits() .. " vehicles" .. (kind.id == "battery" and ", " .. helpers.ammoLeft(ground) .. " shells"

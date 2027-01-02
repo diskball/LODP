@@ -66,6 +66,11 @@ function startForce.isFree(p, side)
     for theZone, state in pairs(campaign.zones) do
         if state ~= "closed" and theZone.owner ~= side and theZone:pointInZone({ x = p.x, y = 0, z = p.y }) then return false end
     end
+    return startForce.hasRoom(p)
+end
+
+--- Dry, off runways, away from airfield and FARP centres, no unit or building of the mission close by
+function startForce.hasRoom(p)
     local surface = land.getSurfaceType(p)
     if surface == land.SurfaceType.WATER or surface == land.SurfaceType.SHALLOW_WATER or surface == land.SurfaceType.RUNWAY then return false end
     for _, ab in pairs(world.getAirbases()) do

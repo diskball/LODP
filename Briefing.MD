@@ -197,7 +197,7 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 | Attack and heavy transport | **50** | AH-64D, Ka-50, Mi-24P, OH-58D, CH-47F, C-130J |
 | Transport and light helicopters | **25** | UH-1H, UH-60L (mod), Mi-8, and helicopters not listed here, such as the Gazelle |
 
-Aircraft come from the dynamic slots at each base. The mission also has fixed slots, which are still uneven: Blue has four (F-16C, F/A-18C, AH-64D, Ka-50 III) and Red has one (Ka-50 III).
+Aircraft come from the dynamic slots at each base. The mission also has fixed slots, which only serve as templates for the dynamic ones. Four have a password. The fifth, Blue's F-16C, has none and starts in the air, so please don't take it.
 
 ---
 
@@ -333,13 +333,14 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 | **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units and FARP trucks come back. It also works while the base is contested |
 | **Reinforcement convoy** | §900 | 1 T-55, 2 BMP-3 and 1 Shilka drive by road from the nearest base to the one you choose. A Tactical Commander can take over |
 | **Artillery battery** | §1,200 | 4 M-109 howitzers at a base you hold, reaching about 21 km. Fire them at a map mark, or a Tactical Commander moves and aims them. An ammo truck refills them |
-| **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base. One helicopter getting through is enough to take it |
+| **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base, one minute apart. One helicopter getting through is enough to take it |
 
 1. For the drone, the recon flight and artillery fire, first put a mark on the F10 map, visible to your side, with the text **drone**, **recon** or **fire**. The newest one counts. Halfway there, the drone or the recon flight deletes its mark.
 2. The commander orders it. Everyone on the side sees the order, and it starts 15 seconds later. Until then anyone can choose **Cancel the last order**, and nothing is paid. Pilots see the menu too, because DCS can't hide it from them or tell who clicked, so please leave buying to your commander.
 3. **Orders and status** is open to everyone. It shows what is in use, switches the drone to the next target and fires the artillery.
 
 - **Planes start in the air**, recon and resupply near the closest airfield your side holds, and helicopters lift off from it. Nothing starts at a FARP. Base repair and resupply need a second airfield, and a resupply by plane can't come from Batumi, Gudauta or Nalchik while they are fought over.
+- **After unloading** a helicopter or resupply plane disappears after 30 seconds, and its landing place is free again.
 - **Protect them.** They can be shot down on the way, and there is no refund. The killer gets the usual points: 100 for a plane, 50 for a helicopter.
 - **No artillery** on home bases and free spawns.
 - **Restart:** the money for flights still on their way comes back, and for a drone or tankers on station the unused part. The battery, the convoy and landed soldiers stay where they stood. A map win removes them.
@@ -408,7 +409,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 Found by reading the scripts, not in flight:
 
 - **Ground force routes** haven't been tried in DCS. A commander may meet a road that vehicles can't use.
-- **Helpers** haven't been flown in DCS. Landings of AI helicopters, the flight over the ridge to GJ21 and the real reach of the howitzers need a test.
-- **Fixed slots** are uneven, four for Blue and one for Red.
+- **Helpers:** the drone, the recon flight and a capture of GJ21 have worked in DCS in v22. The planes' new starts in the air, the new landing places, weapons resupply, base repair and the real reach of the howitzers still need a test.
+- **Blue's F-16C template slot** has no password yet, so players can probably pick it.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

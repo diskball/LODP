@@ -1874,6 +1874,17 @@ test("a new mark moves a flying drone, its time runs on", function()
     local back = helpers.refunds().blue; eq(back > 300 and back < 360, true, "refund " .. back)
     M.run(26 * 60); eq(f.state, "home", "time up on the way")
 end)
+test("helicopters land on level ground away from houses, also at a base with a steep load zone", function()
+    helper_world(); local pad = helpers.loadZone(zone_of("FARP_3")); local c = pad and pad:getPoint() or zone_of("FARP_3"):getPoint()
+    M.height = function(p) local d = math.sqrt((p.x - c.x) ^ 2 + (p.y - c.z) ^ 2); return d < 400 and 300 - d * 0.6 or 60 end -- a hill of 31 degrees
+    for _ = 1, 20 do
+        local p = helpers.landingPoints(zone_of("FARP_3"), 2, 1)[1]
+        eq(helpers.slope(p) <= 5, true, "slope"); eq(zone_of("FARP_3"):pointInZone({ x = p.x, y = 0, z = p.y }), true, "in the base")
+    end
+    M.height = function(p) return p.x * 0.6 end; eq(helpers.landingPoints(zone_of("FARP_3"), 2, 2)[2] ~= nil, true, "steep everywhere: still a place"); M.height = nil
+    local search = world.searchObjects; world.searchObjects = function(_, v, f) if v.params.point.x < 100 then f({}) end end
+    eq(helpers.landingPoints(zone_of("FARP_3"), 2, 1)[1].x >= 100, true, "away from houses"); world.searchObjects = search
+end)
 test("a flight deletes its map mark halfway, and only that one", function()
     helper_world(); mark("recon", 2, 0, 400000, 901); buy("recon"); M.run(11); local g = part(2, "recon"); mark("fire", 2, 0, 312000, 950)
     put(g, 0, 340000, true, 4500); M.run(6); eq(M.lines[901] ~= nil, true, "not halfway from 300 to 400 km")
@@ -1976,11 +1987,15 @@ test("capture helicopters start at an airfield, land and their troops take a neu
     cfxMX.getGroupFromDCSbyName = function(n) return { units = { { type = "Soldier M4", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 } } } end
     buy("capture", "FARP_3"); M.run(6)
     local g, flight = part(2, "capture"), helpers.active[2].capture
-    eq(#g.units, 2, "two helicopters"); eq(g.data.route.points[1].type, "TakeOffGroundHot", "start"); eq(flight.origin, "at West3", "airfield")
+    local g2 = Group.getByName(flight.parts[2].name); eq(g2, nil, "the second one waits"); M.run(60); g2 = part(2, "capture", 2); eq(g2:isExist(), true, "and follows")
+    local a, b = flight.parts[1].target, flight.parts[2].target; eq((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 >= 150 ^ 2, true, "two landing places")
+    eq(g.data.route.points[1].type, "TakeOffGroundHot", "start"); eq(flight.origin, "at West3", "airfield")
     local land_; for _, p in ipairs(g.data.route.points) do local t = p.task.params.tasks[1]; if t then land_ = t end end
     eq(land_.id, "Land", "task"); put(g, flight.target.x, flight.target.y, true, 50); M.run(20); eq(flight.state, "out", "in the air")
-    g.units[1]:destroy(); put(g, flight.target.x, flight.target.y, false); M.run(70)
-    eq(M.said("4 soldiers landed"), true, "troops"); M.run(10); eq(owner("FARP_3"), 2, "captured")
+    put(g, flight.target.x, flight.target.y, false); M.run(70)
+    eq(M.said("4 soldiers landed"), true, "troops"); M.run(10); eq(owner("FARP_3"), 2, "captured"); eq(g:isExist(), true, "still there")
+    eq(helpers.refunds().blue, 500, "the other one is still flying"); M.run(30); eq(g:isExist(), false, "disappears"); eq(helpers.active[2].capture, flight, "not over yet")
+    g2:destroy(); M.run(12); eq(helpers.active[2].capture, nil, "over"); eq(M.said("capture helicopters was lost"), false, "the base is taken, so no loss report")
     persistence.doSaveMission(); force_world(); M.load("helpers"); M.run(5); eq(M.countGroups("BLUE Landed troops", 2), 1, "troops after a restart")
 end)
 test("helicopters that can't set down unload from the hover", function()
@@ -1988,7 +2003,7 @@ test("helicopters that can't set down unload from the hover", function()
     cfxMX.getGroupFromDCSbyName = function() return { units = { { type = "Soldier M4", x = 0, y = 0 } } } end
     buy("capture", "FARP_3"); M.run(6); local g, f = part(2, "capture"), helpers.active[2].capture
     put(g, f.target.x, f.target.y, true, 30); for _, u in ipairs(g.units) do u.speed = 1 end
-    M.run(170); eq(f.state, "out", "not yet"); M.run(90); eq(f.state, "home", "unloaded")
+    M.run(170); eq(f.parts[1].downSince, nil, "not yet"); M.run(80); eq(f.parts[1].delivered ~= nil, true, "unloaded"); M.run(40); eq(g:isExist(), false, "disappears")
 end)
 test("resupply lands at the base and fills up everything but long-range missiles", function()
     helper_world(); local at
@@ -1996,7 +2011,7 @@ test("resupply lands at the base and fills up everything but long-range missiles
     buy("resupply", "West3"); M.run(6); local g, f = part(2, "resupply"), helpers.active[2].resupply
     eq(f.origin, "near West2", "another airfield"); eq(g.units[1].typeName, "C-130", "plane"); local p = g.data.route.points
     eq(p[#p].type, "Land", "lands"); eq(at, nil, "not yet"); put(g, 0, 300000, false); M.run(50); eq(at, nil, "still unloading"); M.run(20)
-    eq(at, "West3 field", "restocked"); eq(M.said("7 kinds of weapon"), true, "message"); M.run(130); eq(g:isExist(), false, "leaves"); eq(helpers.active[2].resupply, nil, "done")
+    eq(at, "West3 field", "restocked"); eq(M.said("7 kinds of weapon"), true, "message"); M.run(40); eq(g:isExist(), false, "leaves"); eq(helpers.active[2].resupply, nil, "done")
 end)
 test("base repair replaces lost defences only when its helicopter gets there", function()
     helper_world(); local fixed
