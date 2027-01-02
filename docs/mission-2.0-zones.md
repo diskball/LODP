@@ -97,3 +97,9 @@ Extracted 30 Dec 2026 from the file dated 23 June 2026 (sha256 starts ff5c5c4f).
 ## Config zones the scripts look for that are not in the mission
 
 Defaults in the code apply: `armamentCostConfig`, `spawnFeeConfig`, `baseGarrisonConfig`, `CommanderConfig`, `playerScoreTable`, `redScoreFlags`, `blueScoreFlags`.
+
+## Map of an earlier mission
+
+A DCS map screenshot from before the campaign, with that mission's bases, zones and border. It doesn't show the current campaign maps: those are in [Briefing.MD](../Briefing.MD#2-maps).
+
+![DCS map of the western Caucasus with an earlier mission's bases, zones and border](earlier-mission-map.webp)
