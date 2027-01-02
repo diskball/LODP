@@ -322,7 +322,7 @@ Each side starts with **§20,000**. It pays for ground units (section 11) and he
 
 ### Helpers
 
-Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**, one of each at a time. The menu belongs to the whole side, so pilots and Tactical Commanders can both buy and give the orders, and everyone on the side reads the answers.
+Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**, one of each at a time. **Only Tactical Commanders buy them**, and a side with nobody in a commander slot can't buy any. That slot needs the Combined Arms module.
 
 | Helper | Price | What it does |
 |---|---|---|
@@ -336,8 +336,8 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 | **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base. One helicopter getting through is enough to take it |
 
 1. For the drone, the recon flight and artillery fire, first put a mark on the F10 map, visible to your side, with the text **drone**, **recon** or **fire**. The newest one counts.
-2. Buy it. From §1,000 on, another player must choose **Confirm a purchase** within 2 minutes, unless you are the only one on your side. The menu doesn't know who clicked, so please leave it to somebody else. Anyone can stop it with **Orders and status > Cancel the purchase**.
-3. **Orders and status** shows what is in use, switches the drone to the next target, fires the artillery and cancels a purchase that waits for a confirmation.
+2. The commander orders it. Everyone on the side sees the order, and it starts 15 seconds later. Until then anyone can choose **Cancel the last order**, and nothing is paid. Pilots see the menu too, because DCS can't hide it from them or tell who clicked, so please leave buying to your commander.
+3. **Orders and status** is open to everyone. It shows what is in use, switches the drone to the next target and fires the artillery.
 
 - **Flights start at an airfield your side holds**, the nearest one that can, never at a FARP. Base repair and resupply need a second airfield, and a resupply by plane can't start at Batumi, Gudauta or Nalchik while they are fought over.
 - **Protect them.** They can be shot down on the way, and there is no refund. The killer gets the usual points: 100 for a plane, 50 for a helicopter.
@@ -391,7 +391,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 | Campaign Status | Active map, bases held, countdown, Sunday and deadline |
 | Zone Status Report | Owner of each zone |
 | Support and Upgrades | Budget, your score, buying ground units |
-| Buy Helpers | Drone, recon, tankers, resupply, repair, convoy, artillery and capture helicopters. For the whole side, commanders included |
+| Buy Helpers | Drone, recon, tankers, resupply, repair, convoy, artillery and capture helicopters. Only commanders buy; everyone can cancel, see the status and give orders to the drone and the artillery |
 | CTLD | Loading, unloading and building |
 | Armament | Price of the current loadout |
 | EWRS | Radar picture and bogey dope |

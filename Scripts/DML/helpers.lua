@@ -16,11 +16,11 @@ RULES
     from the runway once it is clear, helicopters lift off next to the load zone.
     Airfields that offer only some aircraft (aircraftOnly) start helicopters only.
   - A flight does its job only when it gets there. A lost one is not paid back.
-  - From confirmFrom on, another player must confirm, unless there is only one.
-  - The menu belongs to the whole side, because Tactical Commanders have no aircraft and so no
-    menu of their own. DCS doesn't tell who clicked: answers go to the whole side, and the script
-    can't check that somebody else confirms. A confirmation in the first confirmWait seconds
-    doesn't count, so that the side can read the request and cancel it.
+  - Only a side with a player in a Tactical Commander slot can buy. Commanders have no aircraft
+    and so no menu of their own: the menu belongs to the whole side. DCS doesn't tell who clicked,
+    so while a commander is there the script can't stop a pilot from using it.
+  - So each order is announced to the side and starts cancelSeconds later. Until then anyone can
+    cancel it, and nothing is paid. Orders to the drone and the artillery are open to everyone.
 
 SAVING
   - The battery, the convoy and landed troops are kept by startForce: survivors come back where
@@ -30,7 +30,7 @@ SAVING
 
 OPTIONAL TRIGGER ZONE "helpersConfig"
   drone, recon, tankers, resupply, repair, convoy, battery, capture   prices, 0 = not for sale
-  confirmFrom     price from which a second player must confirm, 0 = never
+  cancelSeconds   time to cancel an order before it starts and is paid
   droneMinutes, tankerMinutes, reconMinutes   time on station, and how long recon marks stay
   salvo           rounds for one fire mission
 --]]
@@ -50,7 +50,7 @@ helpers.kinds = {
     { id = "battery", name = "Artillery battery", price = 1200, place = "own" },
     { id = "capture", name = "Capture helicopters", price = 1000, place = "neutral" },
 }
-helpers.confirmFrom, helpers.confirmTime, helpers.confirmWait = 1000, 120, 10
+helpers.cancelSeconds = 15
 helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 10, 10
 
 -- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
@@ -79,7 +79,7 @@ helpers.maxFlight = 3 * 3600
 
 helpers.active = { {}, {} }   -- [side][kind id] = flight
 helpers.marks = { {}, {} }    -- [side][word] = { point, id }
-helpers.waiting = {}          -- [side] = purchase that needs a second player
+helpers.waiting = { {}, {} }  -- [side][kind id] = order that can still be cancelled
 helpers.saved = { { convoy = nil, battery = nil }, {} } -- [side][kind] = { key = startForce key, to = zone name }
 helpers.number = 0
 
@@ -420,11 +420,6 @@ function helpers.update(_, now)
                 flight.errors = (flight.errors or 0) + 1
                 if flight.errors > 20 then finish(flight) end
             end
-        end
-        local w = helpers.waiting[side]
-        if w and now > w.till then
-            helpers.waiting[side] = nil
-            tell(side, "Nobody confirmed: " .. w.kind.name .. " was not bought.")
         end
     end
     return now + 5
@@ -969,13 +964,13 @@ end
 -- ---- buying --------------------------------------------------------------------------------------
 
 --- Why this can't be bought now, nil if it can
-function helpers.problem(kind, side, base)
+function helpers.problem(kind, side, base, target)
     if campaign.over or campaign.finished then return "The battle is decided." end
     if kind.price <= 0 then return "This helper is not for sale." end
     if helpers.active[side][kind.id] or savedGroup(side, kind.id) then return "Your side has one already. Only one of each at a time." end
     local _, balance = bank.getBalance(side)
     if balance < kind.price then return "It costs §" .. kind.price .. ". Your side has §" .. balance .. "." end
-    if kind.place == "mark" and not helpers.marks[side][kind.id] then
+    if kind.place == "mark" and not target and not helpers.marks[side][kind.id] then
         return "First put a mark with the text \"" .. kind.id .. "\" on the F10 map, visible to your side."
     end
     if kind.place == "own" and helpers.holder(base) ~= side then return "Your side doesn't hold " .. base.name .. "." end
@@ -985,41 +980,60 @@ end
 
 local function label(kind, base) return kind.name .. (base and ", " .. base.name or "") .. ", §" .. kind.price end
 
-function helpers.order(args)
-    local side, kind, base = args.side, args.kind, args.base
-    local problem = helpers.problem(kind, side, base)
-    if problem then return tell(side, kind.name .. ": " .. problem, 15) end
-    if helpers.confirmFrom > 0 and kind.price >= helpers.confirmFrom and startForce.countPlayers()[side] > 1 then
-        if helpers.waiting[side] then return tell(side, "Another purchase is waiting to be confirmed.", 15) end
-        local now = timer.getTime()
-        helpers.waiting[side] = { kind = kind, base = base, from = now + helpers.confirmWait, till = now + helpers.confirmTime }
-        return tell(side, "Somebody on your side wants to buy: " .. label(kind, base) .. ".\nAnother player must confirm within 2 minutes: "
-            .. "F10 > Buy Helpers > Confirm a purchase. To stop it: Orders and status > Cancel the purchase.", 30)
-    end
-    helpers.buy(kind, side, base)
+--- Is a player of this side in a Tactical Commander slot? Those slots are named
+--- "artillery_commander_blue_1", an aircraft's slot is a number. Where the server's list can't be
+--- read, nobody is refused.
+function helpers.hasCommander(side)
+    local readable, found = false, false
+    pcall(function()
+        for _, id in pairs(net.get_player_list()) do
+            local slot = tostring(net.get_player_info(id, "slot") or "")
+            if slot ~= "" then readable = true end
+            if slot:find("^artillery_commander") and net.get_player_info(id, "side") == side then found = true end
+        end
+    end)
+    if not readable then log("can't read the players' slots, so anyone can buy") end
+    return found or not readable
 end
 
-function helpers.confirm(side)
-    local w = helpers.waiting[side]
-    if not w then return tell(side, "No purchase is waiting.", 15) end
-    if timer.getTime() < w.from then
-        return tell(side, "Too early. Another player can confirm from " .. helpers.confirmWait .. " seconds after the request.", 15)
+function helpers.order(args)
+    local side, kind, base = args.side, args.kind, args.base
+    if not helpers.hasCommander(side) then
+        return tell(side, "Only a Tactical Commander can buy helpers, and nobody on your side is in that slot.", 15)
     end
-    helpers.waiting[side] = nil
-    local problem = helpers.problem(w.kind, side, w.base)
-    if problem then return tell(side, w.kind.name .. ": " .. problem) end
-    helpers.buy(w.kind, side, w.base)
+    local problem = helpers.waiting[side][kind.id] and "It is ordered already." or helpers.problem(kind, side, base)
+    if problem then return tell(side, kind.name .. ": " .. problem, 15) end
+    local order = { kind = kind, base = base, target = base or kind.place == "mark" and helpers.marks[side][kind.id].point }
+    helpers.waiting[side][kind.id] = order
+    timer.scheduleFunction(helpers.carryOut, { side = side, order = order }, timer.getTime() + helpers.cancelSeconds)
+    tell(side, "Commander's order: " .. label(kind, base) .. ". It starts in " .. helpers.cancelSeconds
+        .. " seconds.\nAnyone can stop it: F10 > Buy Helpers > Cancel the last order.", helpers.cancelSeconds)
+    helpers.lastOrder = helpers.lastOrder or {}
+    helpers.lastOrder[side] = order
+end
+
+--- The time to cancel is over. The bank and the base may have changed since the order.
+function helpers.carryOut(args)
+    local side, order = args.side, args.order
+    if helpers.waiting[side][order.kind.id] ~= order then return end
+    helpers.waiting[side][order.kind.id] = nil
+    local problem = helpers.problem(order.kind, side, order.base, order.target)
+    if problem then return tell(side, order.kind.name .. ": " .. problem .. " Nothing was paid.") end
+    helpers.buy(order.kind, side, order.base, order.target)
 end
 
 function helpers.cancel(side)
-    local w = helpers.waiting[side]
-    helpers.waiting[side] = nil
-    tell(side, w and "Cancelled: " .. label(w.kind, w.base) .. ". Nothing was paid." or "No purchase is waiting.", 15)
+    local order = helpers.lastOrder and helpers.lastOrder[side]
+    if not order or helpers.waiting[side][order.kind.id] ~= order then
+        order = nil -- the last one is over, but an earlier one may still wait
+        for _, w in pairs(helpers.waiting[side]) do order = w end
+    end
+    if not order then return tell(side, "No order can be cancelled any more.", 15) end
+    helpers.waiting[side][order.kind.id] = nil
+    tell(side, "Cancelled: " .. label(order.kind, order.base) .. ". Nothing was paid.", 15)
 end
 
-function helpers.buy(kind, side, base)
-    local target = base
-    if kind.place == "mark" then target = helpers.marks[side][kind.id].point end
+function helpers.buy(kind, side, base, target)
     local ok, result, text = pcall(helpers.launch[kind.id], kind, side, kind.price, target)
     if not ok then
         env.error("helpers: " .. kind.name .. ": " .. tostring(result))
@@ -1063,7 +1077,7 @@ end
 --- One menu for the whole side, so that Tactical Commanders have it too
 function helpers.setMenu(side)
     local function add(title, menu, fn, arg) missionCommands.addCommandForCoalition(side, title, menu, fn, arg) end
-    local menu = missionCommands.addSubMenuForCoalition(side, "Buy Helpers")
+    local menu = missionCommands.addSubMenuForCoalition(side, "Buy Helpers (commanders only)")
     for _, kind in ipairs(helpers.kinds) do
         if kind.price > 0 then
             local title = kind.name .. " (" .. kind.price .. ")"
@@ -1080,12 +1094,11 @@ function helpers.setMenu(side)
             end
         end
     end
-    add("Confirm a purchase", menu, helpers.confirm, side)
+    add("Cancel the last order", menu, helpers.cancel, side)
     local orders = missionCommands.addSubMenuForCoalition(side, "Orders and status", menu)
     add("Status", orders, helpers.showStatus, side)
     add("Drone: next target", orders, helpers.switchTarget, side)
     add("Artillery: fire at map mark \"fire\"", orders, helpers.fire, side)
-    add("Cancel the purchase", orders, helpers.cancel, side)
 end
 
 helpers.events = {}
@@ -1136,7 +1149,7 @@ function helpers.start()
     local cfg = cfxZones.getZoneByName("helpersConfig")
     if cfg then
         for _, kind in ipairs(helpers.kinds) do kind.price = cfg:getNumberFromZoneProperty(kind.id, kind.price) end
-        for _, key in ipairs({ "confirmFrom", "droneMinutes", "tankerMinutes", "reconMinutes", "salvo" }) do
+        for _, key in ipairs({ "cancelSeconds", "droneMinutes", "tankerMinutes", "reconMinutes", "salvo" }) do
             helpers[key] = cfg:getNumberFromZoneProperty(key, helpers[key])
         end
     end

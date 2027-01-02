@@ -1833,7 +1833,9 @@ local function helper_world(config)
 end
 local function kind_of(id) for _, k in ipairs(helpers.kinds) do if k.id == id then return k end end end
 local function zone_of(name) return cfxZones.getZoneByName(name) end
-local function buy(id, base, who) return said_by(helpers.order, { kind = kind_of(id), base = base and zone_of(base), side = who or 2 }) end
+local function buy(id, base, who) -- orders and lets the time to cancel pass
+    return said_by(function() helpers.order({ kind = kind_of(id), base = base and zone_of(base), side = who or 2 }); M.run(helpers.cancelSeconds) end)
+end
 local function mark(word, side, x, z)
     for _, h in ipairs(M.handlers) do h:onEvent({ id = 25, idx = 900, text = word, coalition = side, pos = { x = x, y = 0, z = z } }) end
 end
@@ -1892,27 +1894,32 @@ test("two tankers fly behind the front with their own frequencies", function()
     eq(boom.orders[1].params.frequency, 261000000, "frequency"); eq(boom.orders[2].params.channel, 61, "TACAN"); eq(boom.orders[2].params.frequency, 1148000000, "TACAN Hz")
     eq(basket.orders ~= nil, true, "the other one too"); holds(said_by(helpers.showStatus, 2), "on station, 60 min", "status")
 end)
-test("expensive helpers need a second player to confirm, unless there is only one", function()
-    helper_world(); holds(buy("battery", "West3"), "Bought: Artillery", "alone"); eq(bank.acts.blue, 18800, "paid")
-    M.onSide = { 1, 2, 2 } -- a pilot for each side and a Blue commander, who has no unit
-    holds(buy("capture", "FARP_3"), "must confirm", "two players"); eq(bank.acts.blue, 18800, "not yet")
-    holds(said_by(helpers.confirm, 2), "Too early", "double click"); holds(said_by(helpers.confirm, 1), "No purchase", "the other side"); M.run(11)
-    holds(said_by(helpers.confirm, 2), "Bought: Capture", "second player"); eq(bank.acts.blue, 17800, "paid")
-    buy("resupply", "West3"); holds(said_by(helpers.cancel, 2), "Cancelled: Weapons", "cancel"); M.run(11)
-    holds(said_by(helpers.confirm, 2), "No purchase", "after the cancel"); eq(bank.acts.blue, 17800, "nothing paid")
-    buy("resupply", "West3"); M.run(130); eq(M.said("Nobody confirmed"), true, "time is up"); eq(helpers.waiting[2], nil, "gone"); M.onSide = nil
+test("only a side with a Tactical Commander can buy, and anyone can cancel in time", function()
+    helper_world()
+    local function order(id, side) return said_by(helpers.order, { kind = kind_of(id), side = side or 2 }) end
+    M.onSide, M.slots = { 1, 2, 2, 2 }, { "artillery_commander_red_1", "101", "forward_observer_blue_1", "" }
+    holds(order("tankers"), "Only a Tactical Commander", "pilots and a JTAC"); M.run(20); eq(bank.acts.blue, 20000, "nothing paid")
+    holds(order("tankers", 1), "starts in 15 seconds", "Red has one"); M.run(16); eq(bank.acts.red, 19200, "paid")
+    M.slots[2] = "artillery_commander_blue_1"
+    holds(order("tankers"), "Cancel the last order", "announced"); holds(order("tankers"), "ordered already", "twice"); eq(bank.acts.blue, 20000, "not yet paid")
+    mark("recon", 2, 0, 400000); order("recon"); holds(said_by(helpers.cancel, 2), "Cancelled: Recon", "the last one")
+    holds(said_by(helpers.cancel, 2), "Cancelled: Tankers", "the one before"); holds(said_by(helpers.cancel, 2), "No order can be", "none left")
+    M.run(20); eq(bank.acts.blue, 20000, "nothing paid"); eq(helpers.active[2].tankers, nil, "nothing flies")
+    order("tankers"); M.run(5); said_by(helpers.cancel, 2); order("tankers"); M.run(11); eq(helpers.active[2].tankers, nil, "the old time doesn't count")
+    M.run(5); eq(bank.acts.blue, 19200, "paid once"); order("recon"); bank.acts.blue = 100; M.run(16); eq(M.said("Your side has §100. Nothing was paid"), true, "money gone meanwhile")
+    M.onSide, M.slots = nil, nil
 end)
 test("the menu belongs to the side and fits on its pages", function()
     local made = {}
     local function note(side, title, menu, fn, arg) made[#made + 1] = { side = side, title = title, menu = menu, fn = fn, arg = arg }; return made[#made] end
     missionCommands.addSubMenuForCoalition, missionCommands.addCommandForCoalition = note, note
-    missionCommands.addSubMenuForGroup = function(_, title) if title == "Buy Helpers" then error("second menu") end; return {} end
+    missionCommands.addSubMenuForGroup = function(_, title) if title == "Buy Helpers (commanders only)" then error("second menu") end; return {} end
     helper_world()
     missionCommands.addSubMenuForCoalition, missionCommands.addCommandForCoalition, missionCommands.addSubMenuForGroup = nil, nil, nil
     local roots, size, bought = {}, {}, nil
     for _, m in ipairs(made) do
-        if m.title == "Buy Helpers" then roots[#roots + 1] = m.side elseif m.menu then size[m.menu] = (size[m.menu] or 0) + 1 end
-        if m.side == 2 and m.title:find("^Tankers") then bought = said_by(m.fn, m.arg) end
+        if m.title == "Buy Helpers (commanders only)" then roots[#roots + 1] = m.side elseif m.menu then size[m.menu] = (size[m.menu] or 0) + 1 end
+        if m.side == 2 and m.title:find("^Tankers") then bought = said_by(function() m.fn(m.arg); M.run(15) end) end
     end
     table.sort(roots); eq(table.concat(roots, ","), "1,2", "one menu each")
     for menu, n in pairs(size) do eq(n <= 10, true, menu.title .. " has " .. n) end

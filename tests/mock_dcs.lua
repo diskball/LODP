@@ -263,7 +263,9 @@ net = {
     log = function() end,
     dostring_in = function() return M.missionName end,
     get_player_list = function() local r = { 7 }; for i = 1, #(M.onSide or {}) do r[i] = i end; return r end,
-    get_player_info = function(id) return M.onSide and M.onSide[id] end, -- M.onSide: the side of each player, commanders too
+    get_player_info = function(id, what) -- M.onSide, M.slots: the side and slot of each player, commanders too
+        return what == "slot" and M.slots and M.slots[id] or what == "side" and M.onSide and M.onSide[id] or nil
+    end,
     get_name = function() return "Pilot" end,
     force_player_slot = function(id) M.kicks[#M.kicks + 1] = id; return true end,
     lua2json = function() return "{}" end, json2lua = function() return {} end,
