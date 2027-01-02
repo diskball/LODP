@@ -284,6 +284,7 @@ function SWS.aircraftTypes(list)
   return found, map
 end
 
+--- On a map where such a base is a side's forward base, it offers every aircraft, like the other forward bases.
 function SWS.keepAircraft()
   local kept = {} -- [airbase] = { [type] = amount }
   for theZone, airbase in pairs(campaign and campaign.active and campaign.airbases or {}) do
@@ -293,13 +294,16 @@ function SWS.keepAircraft()
       if ok and have and next(have) then
         kept[airbase] = {}
         local types, known = SWS.aircraftTypes(list)
+        local all, out = campaign.zones[theZone] == "fixed", {}
         for name, amount in pairs(have) do -- for a type DCS tells nothing about, trust the mission file
-          if types[name] or not known[name] then kept[airbase][name] = amount
+          if all or types[name] or not known[name] then kept[airbase][name] = amount
           else
             pcall(function() airbase:getWarehouse():setItem(name, 0) end)
-            env.warning("Simple Warehouse Saving: " .. name .. " is in the mission file at " .. airbase:getName() .. " but not in aircraftOnly, so it was taken out")
+            out[#out + 1] = name
           end
         end
+        table.sort(out)
+        env.info("Simple Warehouse Saving: " .. airbase:getName() .. (all and " is a forward base and offers every aircraft" or " offers only some aircraft, taken out: " .. (out[1] and table.concat(out, ", ") or "none")))
         for name in pairs(types) do
           if not have[name] then
             kept[airbase][name] = SWS.aircraftAmount

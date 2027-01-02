@@ -1155,7 +1155,7 @@ test("a base with aircraftOnly keeps its aircraft, and others that land there do
             return w
         end
         local function zone(v) return { getStringFromZoneProperty = function() return v end } end
-        campaign = { active = true, airbases = { [zone("helicopters, A-10, F-104G")] = ab, [zone("")] = world.getAirbases()[1] } }
+        campaign = { active = true, zones = {}, airbases = { [zone("helicopters, A-10, F-104G")] = ab, [zone("")] = world.getAirbases()[1] } }
         persistence = { mainDir = "SG\\Missions\\" }
         local map = Warehouse.getResourceMap
         Warehouse.getResourceMap = function() local m = map(); m["F-104G"], m["F-16C_50"] = { 1, 1, 1, 999 }, { 1, 1, 1, 275 }
@@ -1165,6 +1165,27 @@ test("a base with aircraftOnly keeps its aircraft, and others that land there do
     held["A-10C_2"], held["UH-1H"], held["C-130J-30"] = 0, 98, 1; M.run(25)
     eq(held["A-10C_2"], 100, "A-10"); eq(held["UH-1H"], 100, "UH-1H"); eq(held["C-130J-30"], 0, "C-130J")
     M.files[PATH] = 1; M.run(100); eq(M.content[PATH]:find("A-10", 1, true), nil, "aircraft in the save"); eq(#M.errors, 0, "errors")
+end)
+test("a base with aircraftOnly offers every aircraft while it is a forward base", function()
+    for state, left in pairs({ fixed = 100, battle = 0 }) do
+        local held = { ["A-10C_2"] = 100, ["Su-27"] = 100 }
+        load_stock(function()
+            local ab = world.getAirbases()[2]; local old = ab.getWarehouse
+            ab.getWarehouse = function()
+                local w = old(); local set, get = w.setItem, w.getInventory
+                w.getInventory = function() local t = get(); for k, n in pairs(held) do if n > 0 then t.aircraft[k] = n end end; return t end
+                w.setItem = function(self, k, n) if k:find("^weapons") then set(self, k, n) else held[k] = n end end
+                return w
+            end
+            local z = { getStringFromZoneProperty = function() return "helicopters, A-10, F-104G" end }
+            campaign = { active = true, zones = { [z] = state }, airbases = { [z] = ab } }
+            persistence = { mainDir = "SG\\Missions\\" }
+            local map = Warehouse.getResourceMap
+            Warehouse.getResourceMap = function() local m = map(); m["F-104G"], m["A-10C_2"], m["Su-27"] = { 1, 1, 1, 999 }, { 1, 1, 6, 58 }, { 1, 1, 1, 3 }; return m end
+        end)
+        eq(held["Su-27"], left, "Su-27, " .. state); eq(held["F-104G"], 100, "F-104G, " .. state)
+        held["Su-27"] = left - (left > 0 and 3 or -1); M.run(25); eq(held["Su-27"], left, "Su-27 later, " .. state)
+    end
 end)
 local function crate(name, x, items)
     local o = { items = items, x = x, alive = true }

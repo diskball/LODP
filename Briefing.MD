@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v19**. Its numbers come from the mission file and its scripts. v19 has passed the script tests. v18 was started in DCS, and testing goes on.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v20**. Its numbers come from the mission file and its scripts. v20 has passed the script tests. v18 was started in DCS, and testing goes on.
 
 **In short**
 
@@ -166,15 +166,27 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 
 ## 6. Airframes and where they fly from
 
-**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every base your side holds, except Batumi.** What differs is the fee and the weapons in the warehouse. FARPs are for helicopters. Hot starts work only at the two home bases.
+**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every MOB and home base your side holds, except Batumi.** Airfields that aren't MOBs offer nothing newer than 3rd generation except the full-fidelity MiG-29A, attack jets and the C-130J. FARPs offer only helicopters. The fee and the weapons in the warehouse also differ. Hot starts work only at the two home bases.
 
 | Base | Aircraft | Fee | Hot start | Long-range missiles, each type |
 |---|---|---|---|---|
 | Anapa, Tbilisi | all | none | yes | 48 |
-| Free spawn just outside the battle | all | none | no | 10 |
+| Free spawn just outside the battle, including Nalchik on map 3 | all | none | no | 10 |
 | Batumi | helicopters, attack jets and Cold War jets listed under map 3 | yes | no | 10 |
+| Gudauta on map 2, Nalchik on map 4 | 3rd generation and older, see below | yes | no | 10 |
 | Other campaign airfields | all | yes | no | 10 |
 | FARPs | helicopters | yes | no | 0 |
+
+**At Gudauta and Nalchik you can pick:**
+
+- All helicopters
+- 3rd generation: F-4E, F-5E, MiG-21, AJS 37 and every Mirage F1
+- Older jets: F-100D, F-104G, MiG-19P, the A-4E-C mod, F-86F and MiG-15
+- Trainers and propeller planes: L-39, C-101, MB-339, Yak-52, Christen Eagle, P-51D, TF-51D, P-47D, F4U-1D, Spitfire, Mosquito, Bf 109, Fw 190, I-16 and La-7
+- The full-fidelity MiG-29A
+- Attack jets and transport: A-10, AV-8B, Su-25, Su-25T and C-130J
+
+**Not there:** F-14, F-15C, F-15E, F-16C, F/A-18C, JF-17, M-2000C, the Flaming Cliffs MiG-29s, Su-27, Su-33 and J-11A. They may still land, rearm and unload cargo there.
 
 | Fee group | Fee | Aircraft |
 |---|---|---|
@@ -282,7 +294,7 @@ Starting amounts of **each weapon type at each base**:
 | Bombs | 400 | 200 | 80 |
 | Rockets | 4,000 | 2,000 | 800 |
 | Fuel tanks, pods and racks | 1,000 | 1,000 | 1,000 |
-| Aircraft and fuel | unlimited | unlimited (Batumi: only the types in section 2) | unlimited |
+| Aircraft and fuel | unlimited | unlimited (Batumi, Gudauta, Nalchik and FARPs: only the types in section 2) | unlimited |
 
 Campaign airfields: Maykop, Sochi, Gudauta, Sukhumi, Batumi, Senaki, Mineralnye Vody, Nalchik, Mozdok and Beslan.
 
