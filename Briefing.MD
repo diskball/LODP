@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v22**. Its numbers come from the mission file and its scripts. v22 has passed the script tests but hasn't been flown yet.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v23**. Its numbers come from the mission file and its scripts. v23 has passed the script tests but hasn't been flown yet.
 
 **In short**
 
@@ -328,7 +328,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 |---|---|---|
 | **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes, lists vehicles within 8 km and lases them one by one, air defences first. Laser code: Blue 1688, Red 1687 |
 | **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 10 minutes |
-| **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. Their track, height, radio and TACAN are on your F10 map |
+| **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. They start outside the battle, at your free spawn or home base. Their track, height, radio and TACAN are on your F10 map |
 | **Weapons resupply** | §1,500 | A C-130, or a CH-47 for a FARP, lands at a base you hold and fills every weapon back up to its starting amount, except long-range missiles |
 | **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units and FARP trucks come back. It also works while the base is contested |
 | **Reinforcement convoy** | §900 | 1 T-55, 2 BMP-3 and 1 Shilka drive by road from the nearest base to the one you choose. A Tactical Commander can take over |
@@ -347,6 +347,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 | Flight to | Blue starts at | Red starts at |
 |---|---|---|
 | The neutral base on map 3 | Sukhumi to GJ21, 84 km over a high ridge, about 30 min | Senaki to Batumi, 80 km, about 25 min |
+| Tankers on station, map 3 | Sochi to a track above Sukhumi, about 13 min | Nalchik to a track south of Senaki, about 24 min |
 | Repair of your MOB, map 3 | Sochi to Sukhumi, 117 km, about 35 min | Nalchik to Senaki, 193 km over the main ridge, about 55 min |
 
 ---

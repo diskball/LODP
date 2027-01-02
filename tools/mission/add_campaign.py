@@ -116,8 +116,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     stock = dict(re.findall(r'^\| `((?:home|base|farp)(?:LongRange|Missiles|Bombs|Rockets|Bases)|equipment|longRange)` \| `(.+?)`', guide, re.M))
     config = dict(re.findall(r'^\| `(startMap|lastMap|forward\w+|sundays\d|seasonSundays|sundayPoints)` \| `(.+?)`', guide, re.M))
     scoring = dict(re.findall(r'^\| `(applyFactors)` \| `(.+?)`', guide, re.M))
-    shop = dict(re.findall(r'^\| `(drone|recon|tankers|resupply|repair|convoy|battery|capture|cancelSeconds|droneMinutes|tankerMinutes|reconMinutes|salvo)` \| `(\d+)`', guide, re.M))
-    assert len(shop) == 13, shop
+    shop = dict(re.findall(r'^\| `(drone|recon|tankers|resupply|repair|convoy|battery|capture|cancelSeconds|droneMinutes|tankerMinutes|tankerSouth|reconMinutes|salvo)` \| `(\d+)`', guide, re.M))
+    assert len(shop) == 14, shop
     forces = re.findall(r'^\| `(Start_(\d)_\w+)` \| (?:at `(.+?)`|x (-?\d+), y (-?\d+)) \| (\w+) \| ([^|]+?) \| ([^|]+?) \| `(.+?)` \| *(\d*) *\| *(\d*) *\|', guide, re.M)
     only = dict(re.findall(r'^\| `(\w+)` \| `aircraftOnly` = `(.+?)`', guide, re.M))
     for n in want:

@@ -32,6 +32,7 @@ OPTIONAL TRIGGER ZONE "helpersConfig"
   drone, recon, tankers, resupply, repair, convoy, battery, capture   prices, 0 = not for sale
   cancelSeconds   time to cancel an order before it starts and is paid
   droneMinutes, tankerMinutes, reconMinutes   time on station, and how long recon marks stay
+  tankerSouth     km the tanker tracks are moved south, where there is room
   salvo           rounds for one fire mission
 --]]
 
@@ -51,6 +52,7 @@ helpers.kinds = {
     { id = "capture", name = "Capture helicopters", price = 1000, place = "neutral" },
 }
 helpers.cancelSeconds = 15
+helpers.tankerSouth = 30       -- km the tanker tracks move south of the line between the two sides
 helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 10, 10
 
 -- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
@@ -635,8 +637,14 @@ function helpers.showRecon(side, point)
     timer.scheduleFunction(function() for _, id in ipairs(ids) do trigger.action.removeMark(id) end end, {}, timer.getTime() + helpers.reconMinutes * 60)
 end
 
+--- Both ends of a tanker track, 40 km apart
+local function trackEnds(centre, along)
+    return { x = centre.x - along.x * 20000, y = centre.y - along.y * 20000 }, { x = centre.x + along.x * 20000, y = centre.y + along.y * 20000 }
+end
+
 --- Middle of the tanker track: away from the enemy's bases, at least 80 km from each. Also the
---- direction of the track, which runs along the front.
+--- direction of the track, which runs along the front. Then it moves up to
+--- tankerSouth to the south, as long as it stays 80 km from the enemy and off the high mountains.
 function helpers.tankerTrack(side)
     local mid, enemies = { {}, {} }, {}
     for theZone, state in pairs(campaign.zones) do
@@ -668,18 +676,37 @@ function helpers.tankerTrack(side)
         if not far or nearest > far then best, far = p, nearest end
         if nearest >= 80000 then break end
     end
-    return best, { x = -dy, y = dx }
+    local along = { x = -dy, y = dx }
+    for south = helpers.tankerSouth * 1000, 5000, -5000 do
+        local p, nearest = { x = best.x - south, y = best.y }, math.huge
+        for _, e in ipairs(enemies) do nearest = math.min(nearest, dist(p, e)) end
+        if nearest >= 80000 and highest(trackEnds(p, along)) + 900 <= helpers.aircraft.basket.cruise then return p, along end
+    end
+    return best, along
+end
+
+--- Where the tankers start: the side's free spawn outside the battle, or its home base. Nobody
+--- can take those.
+function helpers.tankerBase(side, to)
+    local best, bestDist
+    for theZone, state in pairs(campaign.zones) do
+        if state == "fixed" and theZone.campaignBase and theZone.owner == side and isAirfield(theZone) then
+            local d = dist(vec2(theZone:getPoint()), to) + (campaign.homes[theZone] and 1e7 or 0)
+            if not best or d < bestDist then best, bestDist = theZone, d end
+        end
+    end
+    return best
 end
 
 local function tacanHz(channel) return (channel < 64 and 1088 + channel - 1 or 1025 + channel - 64) * 1000000 end -- Y channels
 
 function helpers.launch.tankers(kind, side, price)
     local centre, along = helpers.tankerTrack(side)
-    local origin = helpers.findOrigin(side, centre, helpers.aircraft.boom)
+    local origin = helpers.tankerBase(side, centre)
     if not origin then return nil, NO_FIELD end
     local flight = newFlight(kind, side, price, centre, startHome(origin, side, helpers.aircraft.boom), origin)
     flight.minutes = helpers.tankerMinutes
-    local a, b = { x = centre.x - along.x * 20000, y = centre.y - along.y * 20000 }, { x = centre.x + along.x * 20000, y = centre.y + along.y * 20000 }
+    local a, b = trackEnds(centre, along)
     local low, text = math.max(helpers.aircraft.basket.cruise, highest(a, b) + 900), {}
     for i, id in ipairs({ "boom", "basket" }) do
         local radio, alt = helpers.radio[side][id], low + (i == 1 and 1200 or 0)
@@ -1151,7 +1178,7 @@ function helpers.start()
     local cfg = cfxZones.getZoneByName("helpersConfig")
     if cfg then
         for _, kind in ipairs(helpers.kinds) do kind.price = cfg:getNumberFromZoneProperty(kind.id, kind.price) end
-        for _, key in ipairs({ "cancelSeconds", "droneMinutes", "tankerMinutes", "reconMinutes", "salvo" }) do
+        for _, key in ipairs({ "cancelSeconds", "droneMinutes", "tankerMinutes", "tankerSouth", "reconMinutes", "salvo" }) do
             helpers[key] = cfg:getNumberFromZoneProperty(key, helpers[key])
         end
     end

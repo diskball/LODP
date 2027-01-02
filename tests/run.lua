@@ -1894,6 +1894,13 @@ test("two tankers fly behind the front with their own frequencies", function()
     eq(boom.orders[1].params.frequency, 261000000, "frequency"); eq(boom.orders[2].params.channel, 61, "TACAN"); eq(boom.orders[2].params.frequency, 1148000000, "TACAN Hz")
     eq(basket.orders ~= nil, true, "the other one too"); holds(said_by(helpers.showStatus, 2), "on station, 60 min", "status")
 end)
+test("tankers start outside the battle and their track moves south where there is room", function()
+    helper_world(); buy("tankers"); eq(helpers.active[2].tankers.origin.name, "West2", "Blue's free spawn")
+    zone_of("West3").owner = 1; helpers.active[2].tankers = nil; holds(buy("tankers"), "starts at West2", "with its battle airfield lost")
+    helpers.tankerSouth = 0; local old = helpers.tankerTrack(2); helpers.tankerSouth = 30
+    eq(helpers.tankerTrack(2).x, old.x - 30000, "further south")
+    M.height = function(p) return p.x < old.x - 32000 and 4500 or 0 end; eq(helpers.tankerTrack(2).x, old.x - 10000, "not over the mountains"); M.height = nil
+end)
 test("only a side with a Tactical Commander can buy, and anyone can cancel in time", function()
     helper_world()
     local function order(id, side) return said_by(helpers.order, { kind = kind_of(id), side = side or 2 }) end
