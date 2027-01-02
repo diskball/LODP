@@ -40,7 +40,7 @@ baseGarrison.spawnRadius  = 300        -- metres; clamped to zone.radius at spaw
 baseGarrison.redTemplate  = "GARRISON_RED"
 baseGarrison.blueTemplate = "GARRISON_BLUE"
 baseGarrison.verbose      = false
-baseGarrison.activeGroups = {}  -- [zone.name] = { side, group, spawnVec2 }; no group: that side has no garrison left
+baseGarrison.activeGroups = {}  -- [zone.name] = { side, group, spawnVec2 }; no group: that side has no garrison left. spawnVec2: it had one
 
 local function isGroupAlive(grp)
     -- grp is the MOOSE GROUP object returned by SpawnFromVec2.
@@ -144,7 +144,7 @@ function baseGarrison.loadMission()
                 dbg("garrison restore FAILED for zone='" .. zoneName .. "': " .. tostring(err))
             end
         else
-            baseGarrison.activeGroups[zoneName] = { side = entry.side }
+            baseGarrison.activeGroups[zoneName] = { side = entry.side, spawnVec2 = entry.spawnVec2 }
             dbg("garrison for zone='" .. zoneName .. "' was dead at last save, not restoring")
         end
     end

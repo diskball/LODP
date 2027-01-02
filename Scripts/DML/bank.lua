@@ -93,6 +93,8 @@ function bank.saveData()
 	local theData = {}
 	-- save current score list. simple clone 
 	local acts = dcsCommon.clone(bank.acts)
+	-- bought flights don't survive a restart, so the save holds their unused price
+	for act, amount in pairs(helpers and helpers.refunds() or {}) do acts[act] = (acts[act] or 0) + amount end
 	theData.acts = acts
 	
 	return theData, bank.sharedData

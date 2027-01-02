@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v20**. Its numbers come from the mission file and its scripts. v20 has passed the script tests. v18 was started in DCS, and testing goes on.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v21**. Its numbers come from the mission file and its scripts. v21 has passed the script tests but hasn't been flown yet. v20 runs in DCS.
 
 **In short**
 
@@ -10,7 +10,7 @@ RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefin
 - Only ground units capture bases. Plan at least two transport pilots per side.
 - Long-range missiles are limited: 48 of each type at home, 10 at other airfields, none at FARPs.
 
-**Contents:** [Winning](#1-winning) · [Maps](#2-maps) · [Capturing](#3-capturing-a-base) · [Defences](#4-defences) · [The Sunday](#5-the-sunday) · [Airframes](#6-airframes-and-where-they-fly-from) · [Score and sortie costs](#7-score-and-sortie-costs) · [Weapon prices](#8-weapon-prices) · [Warehouses](#9-warehouses) · [Money](#10-coalition-money) · [Ground units](#11-ground-units-and-transport) · [F10 menus](#12-f10-menus) · [Known problems](#13-known-problems)
+**Contents:** [Winning](#1-winning) · [Maps](#2-maps) · [Capturing](#3-capturing-a-base) · [Defences](#4-defences) · [The Sunday](#5-the-sunday) · [Airframes](#6-airframes-and-where-they-fly-from) · [Score and sortie costs](#7-score-and-sortie-costs) · [Weapon prices](#8-weapon-prices) · [Warehouses](#9-warehouses) · [Money and helpers](#10-coalition-money) · [Ground units](#11-ground-units-and-transport) · [F10 menus](#12-f10-menus) · [Known problems](#13-known-problems)
 
 ---
 
@@ -40,6 +40,8 @@ Map 1 (Anapa, Blue's home) and map 5 (Tbilisi, Red's home) are never fought over
 | Losses in air defences, garrisons and FARP trucks | stay lost | fresh groups on the new map | fresh groups |
 | Starting ground force | survivors stay where they stood | removed. Only map 3 has one for now | a fresh one |
 | CTLD purchases not yet picked up | lost | lost | lost |
+| Bought battery, convoy, landed soldiers | survivors stay where they stood | removed | removed |
+| Bought flights | unused price comes back | unused price comes back | lost |
 
 ---
 
@@ -109,7 +111,7 @@ Free spawns: Blue from Anapa and Mineralnye Vody, Red from Tbilisi.
 ## 3. Capturing a base
 
 - It takes **4 ground units of your side** inside the 2 km circle and **no enemy ground unit** there. Factory circles are 1.1 km. One infantry group is exactly 4 soldiers, so bring at least two.
-- Aircraft and helicopters can't capture.
+- Aircraft and helicopters can't capture by themselves. The bought capture helicopters (section 10) land soldiers who can.
 - With both sides inside, the base is **contested** and belongs to nobody.
 - If the owner beats off an attack with fewer than 4 units left, the base turns **neutral**.
 - An **empty** base stays with its owner. Anyone who brings 4 units can take it.
@@ -307,7 +309,7 @@ Campaign airfields: Maykop, Sochi, Gudauta, Sukhumi, Batumi, Senaki, Mineralnye 
 
 ## 10. Coalition money
 
-Each side starts with **§20,000**. It pays for ground units.
+Each side starts with **§20,000**. It pays for ground units (section 11) and helpers.
 
 | Income | Amount |
 |---|---|
@@ -317,6 +319,35 @@ Each side starts with **§20,000**. It pays for ground units.
 | Capturing a base or factory your side didn't hold last | §100 |
 | Points earned by pilots | §2 per point |
 | A plane landing safely at a friendly base | §10 |
+
+### Helpers
+
+Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**, one of each at a time. Any pilot can buy.
+
+| Helper | Price | What it does |
+|---|---|---|
+| **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes, lists vehicles within 8 km and lases them one by one, air defences first. Laser code: Blue 1688, Red 1687 |
+| **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 10 minutes |
+| **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. Their track, height, radio and TACAN are on your F10 map |
+| **Weapons resupply** | §1,500 | A C-130, or a CH-47 for a FARP, lands at a base you hold and fills every weapon back up to its starting amount, except long-range missiles |
+| **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units and FARP trucks come back. It also works while the base is contested |
+| **Reinforcement convoy** | §900 | 1 T-55, 2 BMP-3 and 1 Shilka drive by road from the nearest base to the one you choose. A Tactical Commander can take over |
+| **Artillery battery** | §1,200 | 4 M-109 howitzers at a base you hold, reaching about 21 km. Fire them at a map mark, or a Tactical Commander moves and aims them. An ammo truck refills them |
+| **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base. One helicopter getting through is enough to take it |
+
+1. For the drone, the recon flight and artillery fire, first put a mark on the F10 map, visible to your side, with the text **drone**, **recon** or **fire**. The newest one counts.
+2. Buy it. From §1,000 on, a pilot in another aircraft must choose **Confirm a purchase** within 2 minutes, unless you are the only one on your side.
+3. **Orders and status** shows what is in use, switches the drone to the next target and fires the artillery.
+
+- **Flights start at an airfield your side holds**, the nearest one that can, never at a FARP. Base repair and resupply need a second airfield, and a resupply by plane can't start at Batumi, Gudauta or Nalchik while they are fought over.
+- **Protect them.** They can be shot down on the way, and there is no refund. The killer gets the usual points: 100 for a plane, 50 for a helicopter.
+- **No artillery** on home bases and free spawns.
+- **Restart:** the money for flights still on their way comes back, and for a drone or tankers on station the unused part. The battery, the convoy and landed soldiers stay where they stood. A map win removes them.
+
+| Flight to | Blue starts at | Red starts at |
+|---|---|---|
+| The neutral base on map 3 | Sukhumi to GJ21, 84 km over a high ridge, about 30 min | Senaki to Batumi, 80 km, about 25 min |
+| Repair of your MOB, map 3 | Sochi to Sukhumi, 117 km, about 35 min | Nalchik to Senaki, 193 km over the main ridge, about 55 min |
 
 ---
 
@@ -360,6 +391,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 | Campaign Status | Active map, bases held, countdown, Sunday and deadline |
 | Zone Status Report | Owner of each zone |
 | Support and Upgrades | Budget, your score, buying ground units |
+| Buy Helpers | Drone, recon, tankers, resupply, repair, convoy, artillery and capture helicopters |
 | CTLD | Loading, unloading and building |
 | Armament | Price of the current loadout |
 | EWRS | Radar picture and bogey dope |
@@ -374,6 +406,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 Found by reading the scripts, not in flight:
 
 - **Ground force routes** haven't been tried in DCS. A commander may meet a road that vehicles can't use.
+- **Helpers** haven't been flown in DCS. Landings of AI helicopters, the flight over the ridge to GJ21 and the real reach of the howitzers need a test.
 - **Fixed slots** are uneven, four for Blue and one for Red.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

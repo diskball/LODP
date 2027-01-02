@@ -85,10 +85,10 @@ function U:isExist() return self.alive end
 function U:isActive() return self.alive and not self.late end
 function U:destroy() self.alive = false end
 function U:getLife() return self.alive and 10 or 0 end
-function U:getPoint() return { x = self.x, y = 0, z = self.z } end
+function U:getPoint() return { x = self.x, y = self.alt or 0, z = self.z } end
 function U:getPosition() return { p = self:getPoint(), x = { x = 1, y = 0, z = 0 }, y = { x = 0, y = 1, z = 0 }, z = { x = 0, y = 0, z = 1 } } end
-function U:getVelocity() return { x = 0, y = 0, z = 0 } end
-function U:inAir() return false end
+function U:getVelocity() return { x = self.speed or 0, y = 0, z = 0 } end
+function U:inAir() return self.air == true end
 function U:getTypeName() return self.typeName end
 function U:getDesc() return { typeName = self.typeName, category = self.category, attributes = self.attributes or {} } end
 function U:getGroup() return self.group end
@@ -105,6 +105,12 @@ function G:getSize() return #self:getUnits() end
 function G:isExist() return self:getSize() > 0 end
 function G:getCategory() return self.category end
 function G:getCoalition() return self.side end
+--- Every task and command a group was given, in g.orders
+function G:getController()
+    local g = self; g.orders = g.orders or {}
+    local function note(_, t) g.orders[#g.orders + 1] = t end
+    return { setTask = note, setCommand = note, setOption = function() end }
+end
 function G:destroy() for _, u in ipairs(self.units) do u.alive = false end end
 
 --- opts: name, side, category (0 plane, 1 helicopter, 2 ground), type, x, z, count, player, ammo
@@ -138,7 +144,7 @@ function M.findRoad(_, x, y, tx, ty)
     for k = i, j, i <= j and 1 or -1 do path[#path + 1] = { x = r[k][1], y = r[k][2] } end
     return path
 end
---- coalition.addGroup, for ground groups
+--- coalition.addGroup. Aircraft whose first waypoint isn't a start from the ground are in the air.
 function M.spawnData(countryId, category, data)
     local g = M.addGroup({ name = data.name, side = coalition.getCountryCoalition(countryId), category = category, x = 0, z = 0, count = #data.units })
     for i, d in ipairs(data.units) do
@@ -147,6 +153,8 @@ function M.spawnData(countryId, category, data)
         u.name, u.typeName, u.x, u.z, u.data = d.name, d.type, d.x, d.y, d
         units[u.name] = u
     end
+    g.data = data
+    if category < 2 and data.route.points[1].type == "Turning Point" then for _, u in ipairs(g.units) do u.air, u.alt = true, data.route.points[1].alt end end
     return g
 end
 function M.countGroups(prefix, side)
@@ -227,12 +235,14 @@ function M.weapon(typeName, desc, target, gone)
     w.getName, w.objCategory = get("1"), 2
     return w
 end
-land = { getClosestPointOnRoads = M.closestRoad, findPathOnRoads = M.findRoad, getHeight = function() return 0 end, getSurfaceType = function() return 1 end,
+land = { getClosestPointOnRoads = M.closestRoad, findPathOnRoads = M.findRoad, getHeight = function(p) return M.height and M.height(p) or 0 end, isVisible = function() return not M.hidden end, getSurfaceType = function() return 1 end,
          SurfaceType = { LAND = 1, SHALLOW_WATER = 2, WATER = 3, ROAD = 4, RUNWAY = 5 } }
 trigger = {
     action = setmetatable({
         outText = M.log,
         outTextForUnit = function(_, s) M.log(s) end,
+        outTextForGroup = function(_, s) M.log(s) end,
+        markToCoalition = function(id, s, _, side) M.lines[id] = { text = s, side = side } end,
         outTextForCoalition = function(_, s) M.log(s) end,
         setUserFlag = function(k, v) flags[k] = v end,
         lineToAll = function(_, id, a, b, color, lineType) M.lines[id] = { a = a, b = b, color = color, type = lineType } end,
@@ -293,6 +303,7 @@ M.lines = {} -- drawn on the F10 map
 function M.reset()
     M.lines = {}
     M.now, M.handlers, queue, flags = 0, {}, {}, {}
+    helpers, M.height, M.hidden = nil, nil, nil
     units, groups = {}, {}
     for i = #airbases, 1, -1 do airbases[i] = nil end
     startForce, M.roads, coalition.addGroup = nil, {}, M.spawnData -- cfxMX wraps it each time it loads

@@ -241,6 +241,21 @@ function SWS.refillHomes()
   end)
 end
 
+--- A bought resupply flight: every weapon below its starting amount goes back up to it, except
+--- long-range missiles. Returns how many kinds were filled up.
+function SWS.restock(airbase)
+  local w, kind, count = airbase:getWarehouse(), SWS.kindOf(airbase), 0
+  local have = w:getInventory().weapon or {}
+  for item in pairs(SWS.items or {}) do
+    local want = SWS.startAmount(kind, item)
+    if want and not beginsWith(item, SWS.longRange) and (have[item] or 0) < want then
+      w:setItem(item, want)
+      count = count + 1
+    end
+  end
+  return count
+end
+
 --- The items DCS reports somewhere. Some names are known to DCS but never listed, and
 --- those must not count as "zero left".
 function SWS.findItems()

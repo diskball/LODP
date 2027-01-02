@@ -4,7 +4,7 @@
 
 ## 1. Load order
 
-`dcsCommon → cfxZones → persistence → campaign → startForce → cfxMX → bank → cfxOwnedZones → …`
+`dcsCommon → cfxZones → persistence → campaign → startForce → helpers → cfxMX → bank → cfxOwnedZones → …`
 
 `campaign.lua` must run after `persistence` and before `cfxOwnedZones`. In the 2.0 mission `persistence` loads after `cfxOwnedZones`, so move it up. If the order is wrong, the campaign stays off and a message says so.
 
@@ -176,6 +176,30 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 - A group with `whenShort` comes only if its side has that many players fewer than the other, commanders included. The script counts once per battle, after both sides have had players for 10 minutes.
 - Survivors are saved with their positions. Lost vehicles stay lost until the next battle.
 - Players need the Combined Arms module and a Tactical Commander slot. The mission has three per side.
+
+**Bought helpers.** Load `helpers.lua` right after `startForce.lua`. It adds F10 > Buy Helpers. A trigger zone named `helpersConfig` sets the prices, the same for both sides. A price of 0 takes a helper off the menu.
+
+| Property of `helpersConfig` | Value | Meaning |
+|---|---|---|
+| `drone` | `600` | price of the targeting drone |
+| `recon` | `300` | price of the recon flight |
+| `tankers` | `800` | price of the two tankers |
+| `resupply` | `1500` | price of the weapons resupply |
+| `repair` | `1000` | price of the base repair flight |
+| `convoy` | `900` | price of the convoy |
+| `battery` | `1200` | price of the 4 howitzers |
+| `capture` | `1000` | price of the two capture helicopters |
+| `confirmFrom` | `1000` | from this price on, a pilot in a second aircraft must confirm. 0 turns it off |
+| `droneMinutes` | `45` | time on station |
+| `tankerMinutes` | `60` | time on station |
+| `reconMinutes` | `10` | how long recon marks stay on the F10 map |
+| `salvo` | `10` | rounds ordered for one fire mission |
+
+- **Where they start:** at the nearest airfield the side holds, never at a FARP. Planes take off from the runway when nobody is on it or low over the field. After 5 minutes of waiting they start in the air above it, and so does a flight that hasn't left the ground after 7 minutes. Helicopters lift off next to the load zone. Base repair and resupply start at a different airfield than the one they serve.
+- **Limited airfields:** a base with `aircraftOnly` starts only helicopters while it is fought over, because its warehouse has no such planes.
+- **Ground helpers** are saved by `startForce.lua`, so that script now also runs on maps without a starting force. Survivors come back where they stood, with full ammunition.
+- **Flights** don't survive a restart. Each save puts the unused part of their price back into the saved bank account.
+- **Base repair** needs to know what a base had, so it works for air defence groups, garrisons and FARP trucks, not for units players brought.
 
 ## 6. Choose the save folder
 

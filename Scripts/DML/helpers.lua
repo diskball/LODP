@@ -1,0 +1,1174 @@
+--[[
+helpers.lua
+Helpers a side can buy with its coalition money: a targeting drone, a recon flight, tankers,
+weapons resupply, base repair, a convoy, an artillery battery and helicopters that capture a
+neutral base.
+
+LOAD ORDER: after campaign and startForce. Without a campaign this script does nothing.
+
+FOR PLAYERS (F10 > Buy Helpers)
+  The drone, the recon flight and artillery fire need a point: put a mark on the F10 map, visible
+  to your side, with the text "drone", "recon" or "fire". The newest one counts.
+
+RULES
+  - Both sides have the same helpers, aircraft types and prices. One of each at a time.
+  - Everything that flies starts at an airfield its side holds, never at a FARP. Planes take off
+    from the runway once it is clear, helicopters lift off next to the load zone.
+    Airfields that offer only some aircraft (aircraftOnly) start helicopters only.
+  - A flight does its job only when it gets there. A lost one is not paid back.
+  - From confirmFrom on, a pilot in another aircraft must confirm, unless there is only one.
+
+SAVING
+  - The battery, the convoy and landed troops are kept by startForce: survivors come back where
+    they stood, and a convoy drives on. A map win removes them, like the starting ground force.
+  - Flights don't survive a restart. The save puts the unused part of their price back into the
+    bank (bank.saveData asks helpers.refunds), also when the map changes.
+
+OPTIONAL TRIGGER ZONE "helpersConfig"
+  drone, recon, tankers, resupply, repair, convoy, battery, capture   prices, 0 = not for sale
+  confirmFrom     price from which a second pilot must confirm, 0 = never
+  droneMinutes, tankerMinutes, reconMinutes   time on station, and how long recon marks stay
+  salvo           rounds for one fire mission
+--]]
+
+helpers = {}
+helpers.version = "1.0.0"
+helpers.requiredLibs = { "dcsCommon", "cfxZones", "persistence", "campaign", "startForce" } -- bank loads later
+
+-- place: what the buyer names. "mark" a map mark, "own" a base of the side, "neutral" a neutral one
+helpers.kinds = {
+    { id = "drone", name = "Targeting drone", price = 600, place = "mark" },
+    { id = "recon", name = "Recon flight", price = 300, place = "mark" },
+    { id = "tankers", name = "Tankers", price = 800 },
+    { id = "resupply", name = "Weapons resupply", price = 1500, place = "own" },
+    { id = "repair", name = "Base repair flight", price = 1000, place = "own" },
+    { id = "convoy", name = "Reinforcement convoy", price = 900, place = "own" },
+    { id = "battery", name = "Artillery battery", price = 1200, place = "own" },
+    { id = "capture", name = "Capture helicopters", price = 1000, place = "neutral" },
+}
+helpers.confirmFrom, helpers.confirmTime = 1000, 120
+helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 10, 10
+
+-- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
+helpers.aircraft = {
+    drone = { type = "MQ-9 Reaper", task = "AFAC", speed = 80, fuel = 1300, cruise = 4000, climb = 0.05, clear = 800 },
+    recon = { type = "Su-24MR", task = "Reconnaissance", speed = 220, fuel = 9000, cruise = 4500, climb = 0.08, clear = 800, flares = 96 },
+    boom = { type = "KC-135", task = "Refueling", speed = 205, fuel = 55000, cruise = 6100, climb = 0.04, clear = 900 },
+    basket = { type = "KC135MPRS", task = "Refueling", speed = 205, fuel = 55000, cruise = 4900, climb = 0.04, clear = 900 },
+    plane = { type = "C-130", task = "Transport", speed = 140, fuel = 12000, cruise = 3000, climb = 0.05, clear = 600, flares = 60 },
+    cargo = { type = "CH-47D", task = "Transport", speed = 62, fuel = 3600, cruise = 0, climb = 0.07, clear = 250, flares = 60, helicopter = true },
+    troops = { type = "UH-60A", task = "Transport", speed = 60, fuel = 1100, cruise = 0, climb = 0.07, clear = 250, flares = 30, helicopter = true, count = 2 },
+}
+helpers.radio = { -- by side
+    { boom = { mhz = 251, channel = 51, sign = "RBM" }, basket = { mhz = 252, channel = 52, sign = "RBK" }, laser = 1687 },
+    { boom = { mhz = 261, channel = 61, sign = "BBM" }, basket = { mhz = 262, channel = 62, sign = "BBK" }, laser = 1688 },
+}
+helpers.convoyUnits = { "T-55", "BMP-3", "BMP-3", "Shilka" }
+helpers.maxRoad = 150000      -- metres, the longest drive for a convoy
+helpers.gunRange = 21000      -- metres, an M-109 reaches about 22 km
+helpers.seeRadius = 8000      -- metres around its mark that the drone searches
+helpers.reconRadius = 10000
+helpers.runwayWait = 300      -- seconds to wait for a clear runway before a start in the air
+helpers.takeoffWait = 420     -- a flight still on the ground after this many seconds starts again in the air
+helpers.unloadTime = 60       -- seconds on the ground before the cargo counts
+helpers.maxFlight = 3 * 3600
+
+helpers.active = { {}, {} }   -- [side][kind id] = flight
+helpers.marks = { {}, {} }    -- [side][word] = { point, id }
+helpers.waiting = {}          -- [side] = purchase that needs a second pilot
+helpers.menus = {}
+helpers.saved = { { convoy = nil, battery = nil }, {} } -- [side][kind] = { key = startForce key, to = zone name }
+helpers.number = 0
+
+startForce.types["M-109"] = { "M-109", "M109" }
+
+local COLOUR, NAMES = { "RED", "BLUE" }, { "red", "blue" }
+local byId = {}
+for _, k in ipairs(helpers.kinds) do byId[k.id] = k end
+
+local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+local function vec2(p) return { x = p.x, y = p.z } end
+local function log(text) env.info("helpers: " .. text) end
+local function minutes(seconds) return math.max(1, math.floor(seconds / 60 + 0.5)) .. " min" end
+local function tell(side, text, seconds)
+    trigger.action.outTextForCoalition(side, text, seconds or 20)
+    log("to " .. COLOUR[side] .. ": " .. text)
+end
+local function tellGroup(groupName, text, seconds)
+    local group = groupName and Group.getByName(groupName)
+    if group then trigger.action.outTextForGroup(group:getID(), text, seconds or 15) end
+end
+local function playersOf(groupName)
+    local group, names = groupName and Group.getByName(groupName), {}
+    for _, unit in pairs(group and group:getUnits() or {}) do names[#names + 1] = unit:getPlayerName() end
+    return #names > 0 and table.concat(names, ", ") or "Somebody"
+end
+
+-- ---- bases ------------------------------------------------------------------------
+
+local function isAirfield(theZone)
+    local ab = campaign.airbases[theZone]
+    return ab ~= nil and (ab:getDesc() or {}).category == Airbase.Category.AIRDROME
+end
+
+--- Who holds a base. A contested one still counts for the side that held it last.
+function helpers.holder(theZone)
+    if theZone.owner == 3 then return helpers.lastOwner and helpers.lastOwner[theZone] end
+    return theZone.owner
+end
+
+function helpers.watchOwners()
+    helpers.lastOwner = helpers.lastOwner or {}
+    for theZone in pairs(campaign.zones) do
+        if theZone.owner ~= 3 then helpers.lastOwner[theZone] = theZone.owner end
+    end
+end
+
+--- Bases players can name in the menu: those fought over and the forward bases, by name.
+function helpers.bases()
+    local list = {}
+    for theZone, state in pairs(campaign.zones) do
+        if theZone.campaignBase and (state == "battle" or state == "fixed" and not campaign.homes[theZone]) then list[#list + 1] = theZone end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+--- The nearest airfield of this side from which such an aircraft can start, nil if there is none
+function helpers.findOrigin(side, to, craft, except)
+    local best, bestDist
+    for theZone, state in pairs(campaign.zones) do
+        if state ~= "closed" and theZone.campaignBase and theZone ~= except and theZone.owner == side and isAirfield(theZone) then
+            local limited = state == "battle" and theZone:getStringFromZoneProperty("aircraftOnly", "") ~= ""
+            local d = dist(vec2(theZone:getPoint()), to)
+            if (craft.helicopter or not limited) and (not best or d < bestDist) then best, bestDist = theZone, d end
+        end
+    end
+    return best, bestDist
+end
+
+--- The load zone of a base, a place where helicopters are known to fit
+function helpers.loadZone(base)
+    local best, bestDist
+    for _, theZone in pairs(cfxZones.zones) do
+        if theZone.name:sub(1, 9) == "Loadzone " then
+            local d = dcsCommon.dist(theZone:getPoint(), base:getPoint())
+            if d < base.radius and (not best or d < bestDist) then best, bestDist = theZone, d end
+        end
+    end
+    return best
+end
+
+--- A clear place near a point in a base: dry, off runways and parking, nobody within 20 m.
+--- offsets: where the units stand around it
+function helpers.clearSpot(base, side, centre, radius, offsets)
+    local best, most
+    for _ = 1, 25 do
+        local p = dcsCommon.findClearPoint(side == 1 and "GARRISON_RED" or "GARRISON_BLUE", base, centre, radius, true)
+        local free = 0
+        for _, o in ipairs(offsets) do if startForce.isFree({ x = p.x + o.x, y = p.y + o.y }, side) then free = free + 1 end end
+        if not most or free > most then best, most = p, free end
+        if free == #offsets then break end
+        centre, radius = base:getPoint(), math.max(radius, 900)
+    end
+    return best
+end
+
+--- Where a helicopter lands at a base
+function helpers.landingPoint(base, side)
+    local pad = helpers.loadZone(base)
+    return dcsCommon.findClearPoint(side == 1 and "RIFLER" or "RIFLEB", base, (pad or base):getPoint(), pad and 150 or 900, true)
+end
+
+-- ---- routes -----------------------------------------------------------------------
+
+local function highest(a, b)
+    local top, n = 0, math.max(1, math.ceil(dist(a, b) / 400))
+    for i = 0, n do
+        top = math.max(top, land.getHeight({ x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n }))
+    end
+    return top
+end
+
+--- Points from a to b (without a), each high enough for the legs before and after it. The climb
+--- to a ridge starts early enough; if the start is too close to it, the flight first climbs on a
+--- leg out and back over the lowest ground.
+function helpers.findRoute(a, b, craft)
+    local legs = math.max(1, math.ceil(dist(a, b) / 5000))
+    local step, points, top = dist(a, b) / legs, {}, {}
+    for i = 0, legs do points[i] = { x = a.x + (b.x - a.x) * i / legs, y = a.y + (b.y - a.y) * i / legs } end
+    for i = 1, legs do top[i] = highest(points[i - 1], points[i]) end
+    for i = 0, legs do points[i].alt = math.max(top[i] or 0, top[i + 1] or 0) + craft.clear end
+    for i = legs - 1, 0, -1 do points[i].alt = math.max(points[i].alt, points[i + 1].alt - step * craft.climb) end
+    local route, ground = {}, land.getHeight(a)
+    local missing = points[1].alt - ground - step * craft.climb
+    if missing > 150 then
+        local out, best, low = missing / craft.climb / 2
+        for i = 1, 16 do
+            local p = { x = a.x + out * math.cos(i * math.pi / 8), y = a.y + out * math.sin(i * math.pi / 8) }
+            local h = highest(a, p)
+            if not low or h < low then best, low = p, h end
+        end
+        best.alt, best.climbing = math.max(ground + missing / 2, low + craft.clear), true
+        route = { best, { x = a.x, y = a.y, alt = math.max(ground + missing, best.alt), climbing = true } }
+    end
+    for i = 1, legs do -- up to the cruising height where there is room to climb, and no steep descent
+        points[i].alt = math.max(points[i].alt, math.min(craft.cruise, ground + i * step * craft.climb), i > 1 and points[i - 1].alt - step * 0.15 or 0)
+        route[#route + 1] = points[i]
+    end
+    return route
+end
+
+local function waypoint(p, craft, tasks)
+    for i, t in ipairs(tasks or {}) do t.number, t.auto, t.enabled = i, false, true end
+    return { x = p.x, y = p.y, alt = p.alt, alt_type = "BARO", speed = craft.speed, speed_locked = true, ETA = 0, ETA_locked = false,
+        type = "Turning Point", action = "Turning Point", task = { id = "ComboTask", params = { tasks = tasks or {} } } }
+end
+
+local function wrapped(action) return { id = "WrappedAction", params = { action = action } } end
+
+--- The way home: the same line back. The flight is taken off the map near its airfield.
+local function wayBack(points, flight, craft, from)
+    for _, p in ipairs(helpers.findRoute(from, flight.home, craft)) do points[#points + 1] = waypoint(p, craft) end
+end
+
+-- ---- flights ------------------------------------------------------------------------
+
+--- May a plane start here now? Nobody on the runway, nobody low over the airfield.
+function helpers.runwayClear(airbase)
+    local at = vec2(airbase:getPoint())
+    for side = 0, 2 do
+        for _, category in ipairs({ Group.Category.AIRPLANE, Group.Category.HELICOPTER }) do
+            for _, group in pairs(coalition.getGroups(side, category) or {}) do
+                for _, unit in pairs(group:getUnits() or {}) do
+                    if unit:isExist() and unit:isActive() then
+                        local p = unit:getPoint(); local q = vec2(p)
+                        if dist(q, at) < 6000 then
+                            if not unit:inAir() then
+                                if land.getSurfaceType(q) == land.SurfaceType.RUNWAY then return false end
+                            elseif category == Group.Category.AIRPLANE and p.y - land.getHeight(q) < 400 then return false end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
+--- One group of a flight: { craft = id in helpers.aircraft, name, points, first = tasks at the start }
+--- inAir: start above the airfield instead of on it
+function helpers.spawnPart(flight, part, inAir)
+    local craft, side = helpers.aircraft[part.craft], flight.side
+    local start = { x = flight.home.x, y = flight.home.y }
+    local ground = land.getHeight(start)
+    local first = waypoint({ x = start.x, y = start.y, alt = ground + (inAir and (craft.helicopter and 200 or 800) or 0) }, craft, part.first and part.first())
+    if not inAir then
+        if craft.helicopter then first.type, first.action = "TakeOffGroundHot", "From Ground Area Hot"
+        else
+            first.type, first.action, first.airdromeId = "TakeOff", "From Runway", campaign.airbases[flight.origin]:getID()
+        end
+        first.speed = 0
+    end
+    local points = { first }
+    for _, p in ipairs(part.points) do points[#points + 1] = p end
+    local data = { name = part.name, task = craft.task, uncontrolled = false, communication = true, start_time = 0, modulation = 0,
+        frequency = part.mhz or 251, x = start.x, y = start.y, route = { points = points }, units = {} }
+    helpers.number = helpers.number + 1
+    for i = 1, craft.count or 1 do
+        data.units[i] = { name = part.name .. "-" .. i, type = craft.type, skill = "High", x = start.x + (i - 1) * 50, y = start.y + (i - 1) * 50,
+            alt = first.alt, alt_type = "BARO", speed = inAir and craft.speed or 0, heading = 0, psi = 0,
+            onboard_num = string.format("%03d", (helpers.number * 10 + i) % 1000), callsign = { 1, helpers.number % 9 + 1, i, name = "Enfield" .. helpers.number % 9 + 1 .. i },
+            payload = { pylons = {}, fuel = craft.fuel, flare = craft.flares or 0, chaff = craft.flares or 0, gun = 0 } }
+    end
+    for _, id in ipairs(side == 1 and { 81, 0 } or { 80, 2 }) do -- CJTF has every type
+        if coalition.getCountryCoalition(id) == side then
+            local ok, group = pcall(coalition.addGroup, id, craft.helicopter and Group.Category.HELICOPTER or Group.Category.AIRPLANE, data)
+            if ok and group then
+                part.spawned, part.inAir, part.tookOff = timer.getTime(), inAir, inAir
+                log(part.name .. (inAir and " started in the air over " or " started at ") .. flight.origin.name)
+                return true
+            end
+            log("WARNING - could not place " .. part.name .. ": " .. tostring(group))
+        end
+    end
+end
+
+local function unitsOf(part)
+    local list, group = {}, part.spawned and Group.getByName(part.name)
+    for _, unit in pairs(group and group:getUnits() or {}) do
+        if unit:isExist() and unit:getLife() >= 1 then list[#list + 1] = unit end
+    end
+    return list
+end
+
+local function removePart(part)
+    local group = Group.getByName(part.name)
+    if group then group:destroy() end
+    part.gone = true
+end
+
+--- Start the parts that are still waiting, and start again in the air what never left the ground.
+--- Returns the living units of all parts, and true while something hasn't started.
+function helpers.manageParts(flight, now)
+    local alive, waiting = {}, false
+    for _, part in ipairs(flight.parts) do
+        if not part.spawned then
+            local craft = helpers.aircraft[part.craft]
+            local late = now - flight.bought > helpers.runwayWait
+            if craft.helicopter or late or helpers.runwayClear(campaign.airbases[flight.origin]) then
+                if not helpers.spawnPart(flight, part, late and not craft.helicopter) then
+                    part.tries = (part.tries or 0) + 1
+                    if part.tries > 3 then part.failed = true end
+                end
+            end
+            waiting = waiting or not part.failed
+        elseif not part.gone then
+            local units = unitsOf(part)
+            if not part.tookOff then
+                for _, unit in ipairs(units) do part.tookOff = part.tookOff or unit:inAir() end
+                if #units > 0 and not part.tookOff and now - part.spawned > helpers.takeoffWait then
+                    log(part.name .. " did not take off")
+                    removePart(part); part.gone = nil
+                    helpers.spawnPart(flight, part, true)
+                    units = unitsOf(part)
+                end
+            end
+            for _, unit in ipairs(units) do alive[#alive + 1] = unit end
+            if #units == 0 and now - part.spawned > 15 then part.gone = true end
+        end
+    end
+    return alive, waiting
+end
+
+--- Is this unit down at the flight's target? Also counts helicopters that hover there for three
+--- minutes because they can't set down.
+local function isDown(flight, unit, now)
+    local p = unit:getPoint(); local q, v = vec2(p), unit:getVelocity()
+    local speed = math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2)
+    local craft = helpers.aircraft[flight.parts[1].craft]
+    if not craft.helicopter then return not unit:inAir() and speed < 15 and dist(q, flight.target) < 4000 end
+    if dist(q, flight.target) > 700 then return false end
+    if not unit:inAir() and speed < 3 then return true end
+    if p.y - land.getHeight(q) < 80 and speed < 8 then
+        flight.hover = flight.hover or now
+        return now - flight.hover > 180
+    end
+end
+
+function helpers.sendHome(flight, units)
+    flight.state = "home"
+    for _, part in ipairs(flight.parts) do
+        local craft, unit = helpers.aircraft[part.craft], unitsOf(part)[1]
+        if unit then
+            local p = unit:getPoint(); local points = {}
+            points[1] = waypoint({ x = p.x, y = p.z, alt = p.y }, craft)
+            wayBack(points, flight, craft, vec2(p))
+            unit:getGroup():getController():setTask({ id = "Mission", params = { airborne = true, route = { points = points } } })
+        end
+    end
+end
+
+local function finish(flight) helpers.active[flight.side][flight.kind.id] = nil end
+
+--- Every 5 seconds for each flight. States: out, station, unloading, home
+function helpers.follow(flight, now)
+    local units, waiting = helpers.manageParts(flight, now)
+    if #units == 0 and not waiting then
+        helpers.stopLaser(flight)
+        local failed = true
+        for _, part in ipairs(flight.parts) do failed = failed and part.failed end
+        if failed then
+            bank.addFunds(flight.side, flight.price)
+            tell(flight.side, flight.kind.name .. ": DCS could not place the aircraft. §" .. flight.price .. " is back in the bank.")
+        elseif flight.state ~= "home" then tell(flight.side, "Your " .. flight.kind.name:lower() .. (flight.kind.id == "tankers" and " were" or " was") .. " lost.") end
+        return finish(flight)
+    end
+    if now - flight.bought > helpers.maxFlight then
+        for _, part in ipairs(flight.parts) do removePart(part) end
+        return finish(flight)
+    end
+    if flight.state == "out" then
+        for _, unit in ipairs(units) do
+            if flight.onUnit then flight.onUnit(flight, unit, now)
+            elseif flight.deliver then
+                if isDown(flight, unit, now) then flight.state, flight.downSince = "unloading", now end
+            elseif dist(vec2(unit:getPoint()), flight.target) < 6000 then
+                flight.state, flight.stationUntil = "station", now + flight.minutes * 60
+                flight.onStation(flight)
+            end
+        end
+    elseif flight.state == "unloading" and now - flight.downSince >= helpers.unloadTime then
+        tell(flight.side, flight.deliver(flight, units), 30)
+        flight.state, flight.leaveAt = "home", not helpers.aircraft[flight.parts[1].craft].helicopter and now + 120
+    elseif flight.state == "station" then
+        if flight.work then flight.work(flight, units, now) end
+        if now >= flight.stationUntil then
+            tell(flight.side, "Your " .. flight.kind.name:lower() .. ": time is up, going home.")
+            helpers.stopLaser(flight)
+            helpers.sendHome(flight, units)
+        end
+    elseif flight.state == "home" then
+        for _, part in ipairs(flight.parts) do
+            local unit = unitsOf(part)[1]
+            if unit and (flight.leaveAt and now >= flight.leaveAt or not flight.leaveAt and dist(vec2(unit:getPoint()), flight.home) < 5000) then removePart(part) end
+        end
+    end
+end
+
+function helpers.update(_, now)
+    helpers.watchOwners()
+    for side = 1, 2 do
+        for _, flight in pairs(helpers.active[side]) do
+            local ok, err = pcall(helpers.follow, flight, now)
+            if not ok then
+                env.error("helpers: " .. flight.kind.name .. ": " .. tostring(err))
+                flight.errors = (flight.errors or 0) + 1
+                if flight.errors > 20 then finish(flight) end
+            end
+        end
+        local w = helpers.waiting[side]
+        if w and now > w.till then
+            helpers.waiting[side] = nil
+            tell(side, "Nobody confirmed: " .. w.kind.name .. " was not bought.")
+        end
+    end
+    return now + 5
+end
+
+--- What a side gets back if the mission ends now: { red = n, blue = n }. The bank adds it to the save.
+function helpers.refunds()
+    local back, now = { red = 0, blue = 0 }, timer.getTime()
+    for side = 1, 2 do
+        for _, flight in pairs(helpers.active[side]) do
+            local share = (flight.state == "out" or flight.state == "unloading") and 1 or 0
+            if flight.state == "station" then share = math.max(0, flight.stationUntil - now) / (flight.minutes * 60) end
+            local left = 0
+            for _, part in ipairs(flight.parts) do if not part.spawned or #unitsOf(part) > 0 then left = left + 1 end end
+            back[NAMES[side]] = back[NAMES[side]] + math.floor(flight.price * share * left / #flight.parts)
+        end
+    end
+    return back
+end
+
+-- ---- what the drone and the recon flight see ----------------------------------------------
+
+local function unitTitle(unit) local d = unit:getDesc(); return d and d.displayName or unit:getTypeName() end
+
+--- Enemy ground units around a point, air defences first, then the nearest
+function helpers.enemiesNear(side, point, radius)
+    local list = {}
+    for _, group in pairs(coalition.getGroups(3 - side, Group.Category.GROUND) or {}) do
+        for _, unit in pairs(group:getUnits() or {}) do
+            if unit:isExist() and unit:isActive() and unit:getLife() >= 1 then
+                local d = dist(vec2(unit:getPoint()), point)
+                if d <= radius then
+                    local a = (unit:getDesc() or {}).attributes or {}
+                    list[#list + 1] = { unit = unit, group = group, d = d - ((a["Air Defence"] or a["SAM related"]) and radius or 0) }
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.d < b.d end)
+    return list
+end
+
+--- "1 HAWK radar, 3 T-55"
+local function countTypes(list)
+    local count, order = {}, {}
+    for _, e in ipairs(list) do
+        local title = unitTitle(e.unit)
+        if not count[title] then order[#order + 1] = title end
+        count[title] = (count[title] or 0) + 1
+    end
+    for i, title in ipairs(order) do order[i] = count[title] .. " " .. title end
+    return table.concat(order, ", ")
+end
+
+local function degrees(value, plus, minus, digits)
+    local a = math.abs(value); local d = math.floor(a); local m = (a - d) * 60
+    if m >= 59.9995 then d, m = d + 1, 0 end
+    return string.format("%s %0" .. digits .. "d %06.3f", value >= 0 and plus or minus, d, m)
+end
+
+--- Position for a cockpit: latitude and longitude in minutes, MGRS and height
+function helpers.positionText(p)
+    local lat, lon = coord.LOtoLL(p)
+    local text = degrees(lat, "N", "S", 2) .. "  " .. degrees(lon, "E", "W", 3)
+    local ok, m = pcall(function() return coord.LLtoMGRS(lat, lon) end)
+    if ok and m then text = text .. string.format("\nMGRS %s %s %05d %05d", m.UTMZone, m.MGRSDigraph, m.Easting, m.Northing) end
+    return text .. string.format("\nHeight %d ft", math.floor(land.getHeight(vec2(p)) * 3.28084 + 0.5))
+end
+
+function helpers.stopLaser(flight)
+    if flight.spot then pcall(flight.spot.destroy, flight.spot) end
+    flight.spot, flight.target1 = nil, nil
+end
+
+--- Lase the next target the drone can see. skip: not the one it has now
+function helpers.nextTarget(flight, drone, skip)
+    local eye, old = drone:getPoint(), flight.target1
+    helpers.stopLaser(flight)
+    local list, seen, from = helpers.enemiesNear(flight.side, flight.target, helpers.seeRadius), {}, 0
+    for _, e in ipairs(list) do
+        local p = e.unit:getPoint(); p.y = p.y + 1.5
+        if land.isVisible(eye, p) then
+            seen[#seen + 1] = e
+            if skip and old and e.unit:getName() == old then from = #seen end
+        end
+    end
+    flight.found = #seen
+    if #seen == 0 then return end
+    local unit = seen[from % #seen + 1].unit
+    flight.target1 = unit:getName()
+    local p, code = unit:getPoint(), helpers.radio[flight.side].laser
+    flight.spot = Spot.createLaser(drone, { x = 0, y = 0, z = 0 }, { x = p.x, y = p.y + 1.5, z = p.z }, code)
+    tell(flight.side, "Drone lases " .. unitTitle(unit) .. ", laser code " .. code .. ".\n" .. helpers.positionText(p)
+        .. "\nIn sight: " .. countTypes(seen), 30)
+    return unit
+end
+
+--- Keeps the laser on a moving target
+function helpers.moveLaser(flight, now)
+    if helpers.active[flight.side].drone ~= flight or flight.state ~= "station" then return end
+    local unit = flight.target1 and Unit.getByName(flight.target1)
+    if flight.spot and unit then
+        local p = unit:getPoint(); p.y = p.y + 1.5
+        pcall(flight.spot.setPoint, flight.spot, p)
+    end
+    return now + 1
+end
+
+-- ---- what each helper does ------------------------------------------------------------
+
+helpers.launch = {}
+
+local function newFlight(kind, side, price, target, home, origin)
+    return { kind = kind, side = side, price = price, target = target, home = home, origin = origin, state = "out", bought = timer.getTime(), parts = {} }
+end
+
+local function partName(side, title)
+    helpers.number = helpers.number + 1
+    return COLOUR[side] .. " " .. title .. " " .. helpers.number
+end
+
+--- Flies to a point and stays there
+local function stationPart(flight, id, title, centre, orbit, first)
+    local craft = helpers.aircraft[id]
+    local part = { craft = id, name = partName(flight.side, title), points = {}, first = first }
+    local route = helpers.findRoute(flight.home, centre, craft)
+    for i, p in ipairs(route) do part.points[i] = waypoint(p, craft) end
+    part.points[#route] = waypoint({ x = centre.x, y = centre.y, alt = orbit.params.altitude }, craft, { orbit })
+    flight.parts[#flight.parts + 1] = part
+    return part
+end
+
+local function startHome(theZone, side, craft)
+    if not craft.helicopter then return vec2(campaign.airbases[theZone]:getPoint()) end
+    local pad = helpers.loadZone(theZone)
+    return helpers.clearSpot(theZone, side, (pad or theZone):getPoint(), pad and 300 or 900, { { x = 0, y = 0 }, { x = 50, y = 50 } })
+end
+
+local NO_FIELD = "Your side holds no airfield it could start from."
+--- When it gets to its target, by its own route
+local function arrival(flight)
+    local part = flight.parts[1]
+    local craft, last, d = helpers.aircraft[part.craft], flight.home, 0
+    for _, p in ipairs(part.points) do
+        d, last = d + dist(last, p), p
+        if dist(p, flight.target) < 50 then break end
+    end
+    return "It starts at " .. flight.origin.name .. " and needs about " .. minutes(d / craft.speed + 180) .. "."
+end
+
+function helpers.launch.drone(kind, side, price, point)
+    local craft = helpers.aircraft.drone
+    local origin = helpers.findOrigin(side, point, craft)
+    if not origin then return nil, NO_FIELD end
+    local flight = newFlight(kind, side, price, point, startHome(origin, side, craft), origin)
+    flight.minutes = helpers.droneMinutes
+    local alt = math.max(land.getHeight(point) + 4500, highest({ x = point.x - 4000, y = point.y }, { x = point.x + 4000, y = point.y }) + 2500)
+    stationPart(flight, "drone", "Drone", point, { id = "Orbit", params = { pattern = "Circle", point = point, speed = craft.speed, altitude = alt } })
+    function flight.onStation(f)
+        tell(side, "Your targeting drone is on station for " .. f.minutes .. " minutes. Laser code " .. helpers.radio[side].laser
+            .. ". F10 > Buy Helpers > Orders and status switches targets.", 30)
+        timer.scheduleFunction(helpers.moveLaser, f, timer.getTime() + 1)
+    end
+    function flight.work(f, units, now)
+        local unit = f.target1 and Unit.getByName(f.target1)
+        if unit and unit:getLife() >= 1 then return end
+        if f.target1 then
+            tell(side, "Drone: target destroyed.", 10)
+            helpers.stopLaser(f)
+        elseif f.nextLook and now < f.nextLook then return end
+        f.nextLook = now + 15
+        if not helpers.nextTarget(f, units[1]) and not f.toldEmpty then
+            f.toldEmpty = true
+            tell(side, "The drone sees no enemy vehicles within " .. helpers.seeRadius / 1000 .. " km of its mark. It keeps looking.")
+        end
+    end
+    return flight, arrival(flight)
+end
+
+function helpers.launch.recon(kind, side, price, point)
+    local craft = helpers.aircraft.recon
+    local origin = helpers.findOrigin(side, point, craft)
+    if not origin then return nil, NO_FIELD end
+    local flight = newFlight(kind, side, price, point, startHome(origin, side, craft), origin)
+    local part = { craft = "recon", name = partName(side, "Recon"), points = {} }
+    for i, p in ipairs(helpers.findRoute(flight.home, point, craft)) do part.points[i] = waypoint(p, craft) end
+    wayBack(part.points, flight, craft, point)
+    flight.parts = { part }
+    function flight.onUnit(f, unit)
+        if dist(vec2(unit:getPoint()), point) > 5000 then return end
+        f.state = "home"
+        helpers.showRecon(side, point)
+    end
+    return flight, arrival(flight)
+end
+
+--- One mark for each enemy group, for the side only, gone after reconMinutes
+function helpers.showRecon(side, point)
+    local groups, order, ids = {}, {}, {}
+    for _, e in ipairs(helpers.enemiesNear(side, point, helpers.reconRadius)) do
+        local name = e.group:getName()
+        if not groups[name] then groups[name] = {}; order[#order + 1] = name end
+        table.insert(groups[name], e)
+    end
+    for i, name in ipairs(order) do
+        if i > 40 then break end
+        local id = dcsCommon.numberUUID()
+        trigger.action.markToCoalition(id, "RECON: " .. countTypes(groups[name]), groups[name][1].unit:getPoint(), side, true)
+        ids[#ids + 1] = id
+    end
+    tell(side, #ids == 0 and "Recon found no enemy ground units within " .. helpers.reconRadius / 1000 .. " km of the mark."
+        or "Recon found " .. #ids .. " enemy groups. They are on your F10 map for " .. helpers.reconMinutes .. " minutes.", 30)
+    timer.scheduleFunction(function() for _, id in ipairs(ids) do trigger.action.removeMark(id) end end, {}, timer.getTime() + helpers.reconMinutes * 60)
+end
+
+--- Middle of the tanker track: away from the enemy's bases, at least 80 km from each. Also the
+--- direction of the track, which runs along the front.
+function helpers.tankerTrack(side)
+    local mid, enemies = { {}, {} }, {}
+    for theZone, state in pairs(campaign.zones) do
+        local owner, p = helpers.holder(theZone), vec2(theZone:getPoint())
+        if state == "battle" and theZone.campaignBase and (owner == 1 or owner == 2) then
+            local m = mid[owner]
+            m.x, m.y, m.n = (m.x or 0) + p.x, (m.y or 0) + p.y, (m.n or 0) + 1
+        end
+        if state ~= "closed" and owner == 3 - side then enemies[#enemies + 1] = p end
+    end
+    for s, m in pairs(mid) do
+        if not m.n then -- holds nothing here: its home and forward bases
+            for theZone, state in pairs(campaign.zones) do
+                if state == "fixed" and theZone.owner == s then
+                    local p = theZone:getPoint(); m.x, m.y, m.n = (m.x or 0) + p.x, (m.y or 0) + p.z, (m.n or 0) + 1
+                end
+            end
+        end
+        m.x, m.y = m.x / m.n, m.y / m.n
+    end
+    local own, other = mid[side], mid[3 - side]
+    local gap = math.max(1, dist(own, other))
+    local dx, dy = (own.x - other.x) / gap, (own.y - other.y) / gap
+    local best, far
+    for back = 30000, 150000, 10000 do
+        local p = { x = own.x + dx * back, y = own.y + dy * back }
+        local nearest = math.huge
+        for _, e in ipairs(enemies) do nearest = math.min(nearest, dist(p, e)) end
+        if not far or nearest > far then best, far = p, nearest end
+        if nearest >= 80000 then break end
+    end
+    return best, { x = -dy, y = dx }
+end
+
+local function tacanHz(channel) return (channel < 64 and 1088 + channel - 1 or 1025 + channel - 64) * 1000000 end -- Y channels
+
+function helpers.launch.tankers(kind, side, price)
+    local centre, along = helpers.tankerTrack(side)
+    local origin = helpers.findOrigin(side, centre, helpers.aircraft.boom)
+    if not origin then return nil, NO_FIELD end
+    local flight = newFlight(kind, side, price, centre, startHome(origin, side, helpers.aircraft.boom), origin)
+    flight.minutes = helpers.tankerMinutes
+    local a, b = { x = centre.x - along.x * 20000, y = centre.y - along.y * 20000 }, { x = centre.x + along.x * 20000, y = centre.y + along.y * 20000 }
+    local low, text = math.max(helpers.aircraft.basket.cruise, highest(a, b) + 900), {}
+    for i, id in ipairs({ "boom", "basket" }) do
+        local radio, alt = helpers.radio[side][id], low + (i == 1 and 1200 or 0)
+        local part = stationPart(flight, id, id == "boom" and "Boom tanker" or "Basket tanker", a,
+            { id = "Orbit", params = { pattern = "Race-Track", point = a, point2 = b, speed = helpers.aircraft[id].speed, altitude = alt } },
+            function() return { { id = "Tanker", params = {} } } end)
+        part.mhz, part.radio = radio.mhz, radio
+        text[i] = string.format("%s: %d MHz AM, TACAN %dY, %d ft", id == "boom" and "Boom (KC-135)" or "Basket (KC-135 MPRS)", radio.mhz, radio.channel, math.floor(alt * 3.28084 / 100 + 0.5) * 100)
+    end
+    flight.target, flight.info = a, table.concat(text, "\n")
+    function flight.onStation(f)
+        for _, part in ipairs(f.parts) do helpers.setBeacon(part) end
+        local id = dcsCommon.numberUUID()
+        trigger.action.markToCoalition(id, "TANKERS\n" .. f.info, { x = centre.x, y = 0, z = centre.y }, side, true)
+        timer.scheduleFunction(function() trigger.action.removeMark(id) end, {}, timer.getTime() + f.minutes * 60)
+        tell(side, "Your tankers are on station for " .. f.minutes .. " minutes. Their track is marked on your F10 map.\n" .. f.info, 30)
+    end
+    function flight.work(f) for _, part in ipairs(f.parts) do helpers.setBeacon(part) end end -- the second one comes later
+    return flight, arrival(flight) .. "\n" .. flight.info
+end
+
+function helpers.setBeacon(part)
+    local unit = not part.beacon and unitsOf(part)[1]
+    if not unit then return end
+    part.beacon = true
+    local c, r = unit:getGroup():getController(), part.radio
+    c:setCommand({ id = "SetFrequency", params = { frequency = r.mhz * 1000000, modulation = 0, power = 10 } })
+    c:setCommand({ id = "ActivateBeacon", params = { type = 4, system = 5, frequency = tacanHz(r.channel), unitId = unit:getID(),
+        channel = r.channel, modeChannel = "Y", AA = true, callsign = r.sign, bearing = true } })
+end
+
+--- A flight that lands at a base and unloads. deliver(flight, units) returns the message
+local function cargoFlight(kind, side, price, base, id, title, deliver)
+    local craft = helpers.aircraft[id]
+    local origin = helpers.findOrigin(side, vec2(base:getPoint()), craft, base)
+    if not origin then return nil, "Your side holds no other airfield it could start from." end
+    local target = craft.helicopter and helpers.landingPoint(base, side) or vec2(campaign.airbases[base]:getPoint())
+    local flight = newFlight(kind, side, price, target, startHome(origin, side, craft), origin)
+    flight.base, flight.deliver = base, deliver
+    local part = { craft = id, name = partName(side, title), points = {} }
+    local route = helpers.findRoute(flight.home, target, craft)
+    for i, p in ipairs(route) do part.points[i] = waypoint(p, craft) end
+    if craft.helicopter then
+        part.points[#route] = waypoint({ x = target.x, y = target.y, alt = land.getHeight(target) + 100 }, craft,
+            { { id = "Land", params = { point = target, durationFlag = true, duration = helpers.unloadTime + 60 } } })
+        wayBack(part.points, flight, craft, target)
+    else
+        local last = part.points[#route]
+        last.type, last.action, last.alt, last.airdromeId = "Land", "Landing", land.getHeight(target), campaign.airbases[base]:getID()
+    end
+    flight.parts = { part }
+    return flight, arrival(flight) .. " It has to land at " .. base.name .. "."
+end
+
+function helpers.launch.resupply(kind, side, price, base)
+    return cargoFlight(kind, side, price, base, isAirfield(base) and "plane" or "cargo", "Resupply", function()
+        if helpers.holder(base) ~= side then return "The resupply flight landed at " .. base.name .. ", but your side doesn't hold it any more. The weapons are lost." end
+        local ok, count = pcall(SWS.restock, campaign.airbases[base])
+        if not ok then env.error("helpers: resupply: " .. tostring(count)); count = 0 end
+        return "Resupply unloaded at " .. base.name .. ": " .. count .. " kinds of weapon are back at their starting amount. Long-range missiles are not part of it."
+    end)
+end
+
+-- ---- base repair -------------------------------------------------------------------------
+
+local function templateSize(name) return #dcsCommon.unitOffsets(name) end
+local function countLeft(mooseGroup) local _, n = dcsCommon.unitsLeft(mooseGroup):gsub("%d+", ""); return n end
+
+--- What a base has lost: { { text, fix } }
+function helpers.findDamage(base, side)
+    local list, name = {}, base.name
+    if mobDefences and mobDefences.activeOwner[name] == side and mobDefences.places[name] then
+        local lost = templateSize(side == 1 and mobDefences.redTemplate or mobDefences.blueTemplate) - countLeft(mobDefences.activeGroups[name])
+        if lost > 0 then
+            list[#list + 1] = { text = "air defence (" .. lost .. " lost)", fix = function()
+                local place = mobDefences.places[name]
+                mobDefences.destroyGroup(name)
+                mobDefences.spawnAt(name, side, place)
+            end }
+        end
+    end
+    local garrison = baseGarrison and baseGarrison.activeGroups[name]
+    if garrison and garrison.side == side and garrison.spawnVec2 then
+        local lost = templateSize(side == 1 and baseGarrison.redTemplate or baseGarrison.blueTemplate) - countLeft(garrison.group)
+        if lost > 0 then
+            list[#list + 1] = { text = "garrison (" .. lost .. " lost)", fix = function()
+                if garrison.group and garrison.group:IsAlive() then garrison.group:Destroy() end
+                baseGarrison.spawnAt(base, side)
+            end }
+        end
+    end
+    if base.zoneType == "FARP" then
+        local s = campaign.supplies[name]
+        local left = s and s.side == side and countLeft(s.group) or 0
+        local lost = templateSize(campaign.supplyTemplates[side]) - left
+        if lost > 0 then
+            list[#list + 1] = { text = "FARP trucks (" .. lost .. " missing)", fix = function()
+                if s and s.group:IsAlive() then s.group:Destroy() end
+                local p = campaign.airbases[base]:getPoint()
+                campaign.spawnSupply(name, side, { x = p.x, y = p.z + campaign.supplyDistance })
+            end }
+        end
+    end
+    return list
+end
+
+local function damageText(list)
+    local texts = {}
+    for i, e in ipairs(list) do texts[i] = e.text end
+    return table.concat(texts, ", ")
+end
+
+function helpers.launch.repair(kind, side, price, base)
+    local damage = helpers.findDamage(base, side)
+    if #damage == 0 then return nil, "Nothing is missing at " .. base.name .. "." end
+    local flight, text = cargoFlight(kind, side, price, base, "cargo", "Repair flight", function()
+        if helpers.holder(base) ~= side then return "The repair flight landed at " .. base.name .. ", but your side doesn't hold it any more." end
+        local now = helpers.findDamage(base, side)
+        for _, e in ipairs(now) do
+            local ok, err = pcall(e.fix)
+            if not ok then env.error("helpers: repair: " .. tostring(err)) end
+        end
+        return "Repaired at " .. base.name .. ": " .. damageText(now) .. "."
+    end)
+    return flight, flight and text .. "\nIt replaces: " .. damageText(damage) .. "." or text
+end
+
+-- ---- capture helicopters --------------------------------------------------------------------
+
+--- Soldiers of the infantry group players buy, next to a helicopter
+function helpers.dropTroops(side, unit)
+    local template = cfxMX.getGroupFromDCSbyName(side == 1 and "RIFLER" or "RIFLEB")
+    local p, units = unit:getPoint(), {}
+    helpers.number = helpers.number + 1
+    for i, soldier in ipairs(template.units) do
+        local angle = i * 2 * math.pi / #template.units
+        units[i] = { name = (side == 1 and "RIFLER" or "RIFLEB") .. " landed " .. helpers.number .. "-" .. i, type = soldier.type,
+            x = p.x + 25 * math.cos(angle), y = p.z + 25 * math.sin(angle), heading = angle }
+    end
+    if startForce.spawn("helper_troops_" .. helpers.number, side, "Landed troops " .. helpers.number, units) then return #units end
+    return 0
+end
+
+function helpers.launch.capture(kind, side, price, base)
+    return cargoFlight(kind, side, price, base, "troops", "Capture flight", function(flight, units)
+        if base.owner == 3 - side then return "The enemy took " .. base.name .. " first. The helicopters bring their troops home." end
+        local count = 0
+        for _, unit in ipairs(units) do
+            if dist(vec2(unit:getPoint()), flight.target) < 1500 then count = count + helpers.dropTroops(side, unit) end
+        end
+        return count .. " soldiers landed at " .. base.name .. "." .. (count < 4 and " That is too few to take it." or "")
+    end)
+end
+
+-- ---- ground helpers ---------------------------------------------------------------------------
+
+local function savedGroup(side, id)
+    local s = helpers.saved[side][id]
+    local g = s and startForce.groups[s.key]
+    return g and Group.getByName(g.name), s
+end
+
+local function spawnGround(side, title, key, names, places)
+    local units = {}
+    for i, name in ipairs(names) do
+        local kind, p = startForce.types[name], places[i]
+        units[i] = { name = COLOUR[side] .. " " .. kind[2] .. " " .. title .. " " .. i, type = kind[1], x = p.x, y = p.y, heading = p.heading or 0 }
+    end
+    return startForce.spawn(key, side, title, units)
+end
+
+function helpers.driveTo(group, to)
+    local unit = group:getUnit(1)
+    local p = unit and vec2(unit:getPoint())
+    if not p then return end
+    local x, y = land.getClosestPointOnRoads("roads", to.x, to.y)
+    local points = {}
+    for i, q in ipairs({ p, { x = x or to.x, y = y or to.y } }) do
+        points[i] = { x = q.x, y = q.y, alt = 0, type = "Turning Point", action = "On Road", speed = 14, speed_locked = true, ETA = 0, ETA_locked = false,
+            task = { id = "ComboTask", params = { tasks = {} } } }
+    end
+    group:getController():setTask({ id = "Mission", params = { route = { points = points } } })
+end
+
+function helpers.launch.convoy(kind, side, price, base)
+    local to, from = vec2(base:getPoint()), {}
+    for theZone, state in pairs(campaign.zones) do
+        if state ~= "closed" and theZone.campaignBase and theZone ~= base and theZone.owner == side then
+            from[#from + 1] = { zone = theZone, d = dist(vec2(theZone:getPoint()), to) }
+        end
+    end
+    table.sort(from, function(a, b) return a.d < b.d end)
+    for i = 1, math.min(4, #from) do
+        local start = from[i].zone
+        local path, length = startForce.findRoad(vec2(start:getPoint()), to)
+        if path and length <= helpers.maxRoad then
+            local places = startForce.findPlaces(#helpers.convoyUnits, vec2(start:getPoint()), to, nil, side)
+            helpers.number = helpers.number + 1
+            local title = "Convoy " .. helpers.number
+            local key = "helper_convoy_" .. helpers.number
+            if spawnGround(side, title, key, helpers.convoyUnits, places) then
+                helpers.saved[side].convoy = { key = key, to = base.name }
+                timer.scheduleFunction(function() helpers.startConvoy(side) end, {}, timer.getTime() + 3)
+                return true, string.format("1 T-55, 2 BMP-3 and 1 Shilka drive from %s to %s by themselves: %d km by road, about %s. A Tactical Commander can take over.",
+                    start.name, base.name, math.floor(length / 1000 + 0.5), minutes(length / 14))
+            end
+            return nil, "DCS could not place the vehicles."
+        end
+    end
+    return nil, "No road leads to " .. base.name .. " from another base of your side."
+end
+
+function helpers.startConvoy(side)
+    local group, s = savedGroup(side, "convoy")
+    local base = s and cfxZones.getZoneByName(s.to)
+    if group and base then helpers.driveTo(group, vec2(base:getPoint())) end
+end
+
+--- A convoy is done when it gets there or is lost. A battery counts until it is lost.
+function helpers.watchGround(_, now)
+    for side = 1, 2 do
+        local group, s = savedGroup(side, "convoy")
+        if s then
+            local base, unit = cfxZones.getZoneByName(s.to), group and group:getUnit(1)
+            if not unit then
+                helpers.saved[side].convoy = nil
+                tell(side, "Your convoy to " .. s.to .. " was lost.")
+            elseif base and base:pointInZone(unit:getPoint()) then
+                helpers.saved[side].convoy = nil
+                tell(side, "Your convoy has reached " .. s.to .. ".")
+            end
+        end
+        if helpers.saved[side].battery and not savedGroup(side, "battery") then
+            helpers.saved[side].battery = nil
+            tell(side, "Your artillery battery was lost.")
+        end
+    end
+    return now + 15
+end
+
+function helpers.launch.battery(kind, side, price, base)
+    local offsets, places = {}, {}
+    for i = 1, 4 do offsets[i] = { x = (i - 2.5) * 40, y = 0 } end
+    local p = helpers.clearSpot(base, side, base:getPoint(), 900, offsets)
+    for i, o in ipairs(offsets) do places[i] = { x = p.x + o.x, y = p.y + o.y, heading = 0 } end
+    helpers.number = helpers.number + 1
+    local key = "helper_battery_" .. helpers.number
+    if not spawnGround(side, "Battery " .. helpers.number, key, { "M-109", "M-109", "M-109", "M-109" }, places) then
+        return nil, "DCS could not place the howitzers."
+    end
+    helpers.saved[side].battery = { key = key }
+    return true, "4 M-109 howitzers stand at " .. base.name .. ". They reach about " .. helpers.gunRange / 1000
+        .. " km.\nTo fire: put a map mark with the text \"fire\" on the target, then F10 > Buy Helpers > Orders and status > Artillery. A Tactical Commander can move and aim them."
+end
+
+function helpers.fire(groupName)
+    local group = Group.getByName(groupName)
+    local side = group and group:getCoalition()
+    if not side then return end
+    local battery, mark = savedGroup(side, "battery"), helpers.marks[side].fire
+    if not battery then return tellGroup(groupName, "Your side has no artillery battery.") end
+    if not mark then return tellGroup(groupName, "First put a mark with the text \"fire\" on the F10 map.") end
+    if campaign.nearestState({ x = mark.point.x, y = 0, z = mark.point.y }, true) == "fixed" then
+        return tellGroup(groupName, "No artillery fire on home bases and forward spawn bases.")
+    end
+    local d = dist(vec2(battery:getUnit(1):getPoint()), mark.point)
+    if d > helpers.gunRange then
+        return tellGroup(groupName, string.format("The target is %.1f km from the battery. It reaches %d km. A Tactical Commander can move it closer.", d / 1000, helpers.gunRange / 1000))
+    end
+    if helpers.ammoLeft(battery) == 0 then return tellGroup(groupName, "The battery has no shells left. An ammo truck next to it refills it.") end
+    battery:getController():setTask({ id = "FireAtPoint", params = { point = mark.point, x = mark.point.x, y = mark.point.y, zoneRadius = 100, radius = 100,
+        expendQty = helpers.salvo, expendQtyEnabled = true, alt_type = 1 } })
+    tell(side, playersOf(groupName) .. " ordered artillery fire, " .. string.format("%.1f", d / 1000) .. " km from the battery.")
+end
+
+function helpers.ammoLeft(group)
+    local sum
+    for _, unit in pairs(group:getUnits()) do
+        for _, a in pairs(unit:getAmmo() or {}) do if (a.desc or {}).category == Weapon.Category.SHELL then sum = (sum or 0) + a.count end end
+        sum = sum or 0
+    end
+    return sum or 0
+end
+
+-- ---- buying --------------------------------------------------------------------------------------
+
+--- Why this can't be bought now, nil if it can
+function helpers.problem(kind, side, base)
+    if campaign.over or campaign.finished then return "The battle is decided." end
+    if kind.price <= 0 then return "This helper is not for sale." end
+    if helpers.active[side][kind.id] or savedGroup(side, kind.id) then return "Your side has one already. Only one of each at a time." end
+    local _, balance = bank.getBalance(side)
+    if balance < kind.price then return "It costs §" .. kind.price .. ". Your side has §" .. balance .. "." end
+    if kind.place == "mark" and not helpers.marks[side][kind.id] then
+        return "First put a mark with the text \"" .. kind.id .. "\" on the F10 map, visible to your side."
+    end
+    if kind.place == "own" and helpers.holder(base) ~= side then return "Your side doesn't hold " .. base.name .. "." end
+    if kind.place == "neutral" and base.owner ~= 0 then return base.name .. " isn't neutral." end
+    if (kind.id == "battery" or kind.id == "convoy") and base.owner == 3 then return base.name .. " is contested." end
+end
+
+--- Aircraft with players on a side. Two players in one aircraft share a menu, so they count once.
+local function crews(side)
+    local groups, n = {}, 0
+    for _, unit in pairs(coalition.getPlayers(side) or {}) do
+        local name = unit:getGroup():getName()
+        if not groups[name] then groups[name], n = true, n + 1 end
+    end
+    return n
+end
+
+function helpers.order(args)
+    local group = Group.getByName(args.group)
+    if not group then return end
+    local side, kind, base = group:getCoalition(), args.kind, args.base
+    local problem = helpers.problem(kind, side, base)
+    if problem then return tellGroup(args.group, kind.name .. ": " .. problem) end
+    if helpers.confirmFrom > 0 and kind.price >= helpers.confirmFrom and crews(side) > 1 then
+        if helpers.waiting[side] then return tellGroup(args.group, "Another purchase is waiting to be confirmed.") end
+        helpers.waiting[side] = { kind = kind, base = base, group = args.group, who = playersOf(args.group), till = timer.getTime() + helpers.confirmTime }
+        return tell(side, playersOf(args.group) .. " wants to buy: " .. kind.name .. (base and " for " .. base.name or "") .. ", §" .. kind.price
+            .. ".\nA pilot in another aircraft must confirm within 2 minutes: F10 > Buy Helpers > Confirm a purchase.", 30)
+    end
+    helpers.buy(kind, side, base, playersOf(args.group), args.group)
+end
+
+function helpers.confirm(groupName)
+    local group = Group.getByName(groupName)
+    local side = group and group:getCoalition()
+    local w = side and helpers.waiting[side]
+    if not w then return tellGroup(groupName, "No purchase is waiting.") end
+    if w.group == groupName then return tellGroup(groupName, "A pilot in another aircraft has to confirm.") end
+    helpers.waiting[side] = nil
+    local problem = helpers.problem(w.kind, side, w.base)
+    if problem then return tell(side, w.kind.name .. ": " .. problem) end
+    helpers.buy(w.kind, side, w.base, w.who .. " and " .. playersOf(groupName))
+end
+
+function helpers.buy(kind, side, base, who, groupName)
+    local target = base
+    if kind.place == "mark" then target = helpers.marks[side][kind.id].point end
+    local ok, result, text = pcall(helpers.launch[kind.id], kind, side, kind.price, target)
+    if not ok then
+        env.error("helpers: " .. kind.name .. ": " .. tostring(result))
+        result, text = nil, "the script failed, see dcs.log. Nothing was paid."
+    end
+    if not result then
+        if groupName then tellGroup(groupName, kind.name .. ": " .. text) else tell(side, kind.name .. ": " .. text) end
+        return
+    end
+    bank.withdawFunds(side, kind.price)
+    if type(result) == "table" then helpers.active[side][kind.id] = result end
+    local _, balance = bank.getBalance(side)
+    tell(side, who .. " bought: " .. kind.name .. (base and ", " .. base.name or "") .. ", §" .. kind.price .. ". Left: §" .. balance .. ".\n" .. text, 30)
+    return true
+end
+
+-- ---- menu and map marks ----------------------------------------------------------------------------
+
+function helpers.showStatus(groupName)
+    local group = Group.getByName(groupName)
+    local side = group and group:getCoalition()
+    if not side then return end
+    local _, balance = bank.getBalance(side)
+    local lines, now = { "HELPERS. Your side has §" .. balance .. "." }, timer.getTime()
+    for _, kind in ipairs(helpers.kinds) do
+        local flight, ground = helpers.active[side][kind.id], savedGroup(side, kind.id)
+        if flight then
+            local state = flight.state == "station" and "on station, " .. minutes(flight.stationUntil - now) .. " left"
+                or flight.state == "out" and "on the way" or flight.state == "unloading" and "unloading" or "going home"
+            lines[#lines + 1] = kind.name .. ": " .. state .. (flight.base and " (" .. flight.base.name .. ")" or "") .. (flight.info and "\n" .. flight.info or "")
+        elseif ground then
+            lines[#lines + 1] = kind.name .. ": " .. #ground:getUnits() .. " vehicles" .. (kind.id == "battery" and ", " .. helpers.ammoLeft(ground) .. " shells"
+                or " on the way to " .. helpers.saved[side].convoy.to)
+        end
+    end
+    if #lines == 1 then lines[2] = "None in use." end
+    tellGroup(groupName, table.concat(lines, "\n"), 30)
+end
+
+function helpers.switchTarget(groupName)
+    local group = Group.getByName(groupName)
+    local flight = group and helpers.active[group:getCoalition()].drone
+    if not flight or flight.state ~= "station" then return tellGroup(groupName, "No drone is on station.") end
+    local drone = unitsOf(flight.parts[1])[1]
+    if drone and not helpers.nextTarget(flight, drone, true) then tellGroup(groupName, "The drone sees no target.") end
+end
+
+function helpers.setMenu(group)
+    local id, name = group:getID(), group:getName()
+    if helpers.menus[id] then missionCommands.removeItemForGroup(id, helpers.menus[id]) end
+    local menu = missionCommands.addSubMenuForGroup(id, "Buy Helpers")
+    helpers.menus[id] = menu
+    for _, kind in ipairs(helpers.kinds) do
+        if kind.price > 0 then
+            local title = kind.name .. " (" .. kind.price .. ")"
+            if kind.place == "own" or kind.place == "neutral" then
+                local sub = missionCommands.addSubMenuForGroup(id, title, menu)
+                for _, base in ipairs(helpers.bases()) do
+                    -- forward bases are never neutral, and the other side's are never yours
+                    if campaign.zones[base] == "battle" or kind.place == "own" and base.owner == group:getCoalition() then
+                        missionCommands.addCommandForGroup(id, base.name, sub, helpers.order, { kind = kind, base = base, group = name })
+                    end
+                end
+            else
+                missionCommands.addCommandForGroup(id, title .. (kind.place == "mark" and ": map mark \"" .. kind.id .. "\"" or ""), menu, helpers.order, { kind = kind, group = name })
+            end
+        end
+    end
+    missionCommands.addCommandForGroup(id, "Confirm a purchase", menu, helpers.confirm, name)
+    local orders = missionCommands.addSubMenuForGroup(id, "Orders and status", menu)
+    missionCommands.addCommandForGroup(id, "Status", orders, helpers.showStatus, name)
+    missionCommands.addCommandForGroup(id, "Drone: next target", orders, helpers.switchTarget, name)
+    missionCommands.addCommandForGroup(id, "Artillery: fire at map mark \"fire\"", orders, helpers.fire, name)
+end
+
+helpers.events = {}
+function helpers.events:onEvent(event)
+    local ok, err = pcall(function()
+        if event.id == world.event.S_EVENT_BIRTH then
+            local unit = event.initiator
+            if unit and unit.getPlayerName and unit:getPlayerName() then helpers.setMenu(unit:getGroup()) end
+        elseif event.id == world.event.S_EVENT_MARK_ADDED or event.id == world.event.S_EVENT_MARK_CHANGE then
+            helpers.readMark(event)
+        elseif event.id == world.event.S_EVENT_MARK_REMOVED then
+            for side = 1, 2 do
+                for word, mark in pairs(helpers.marks[side]) do if mark.id == event.idx then helpers.marks[side][word] = nil end end
+            end
+        end
+    end)
+    if not ok then env.error("helpers: event: " .. tostring(err)) end
+end
+
+function helpers.readMark(event)
+    local word = type(event.text) == "string" and event.text:lower():match("^%s*(%a+)%s*$")
+    if word ~= "drone" and word ~= "recon" and word ~= "fire" or not event.pos then return end
+    local side = event.coalition
+    if side ~= 1 and side ~= 2 then side = event.initiator and event.initiator.getCoalition and event.initiator:getCoalition() end
+    if side ~= 1 and side ~= 2 then return end
+    helpers.marks[side][word] = { point = { x = event.pos.x, y = event.pos.z }, id = event.idx }
+    tell(side, "Map mark \"" .. word .. "\" noted. Go on with F10 > Buy Helpers" .. (word == "fire" and " > Orders and status." or "."), 10)
+end
+
+-- ---- saving and start --------------------------------------------------------------------------------
+
+function helpers.saveData()
+    return { number = helpers.number, red = helpers.saved[1], blue = helpers.saved[2] }
+end
+
+function helpers.begin()
+    local saved = persistence.active and persistence.getSavedDataForModule("helpers")
+    if saved then
+        helpers.number = saved.number or 0
+        helpers.saved = { saved.red or {}, saved.blue or {} }
+        for side = 1, 2 do helpers.startConvoy(side) end
+    end
+    if persistence.active then persistence.registerModule("helpers", { persistData = helpers.saveData }) end
+    timer.scheduleFunction(helpers.watchGround, {}, timer.getTime() + 15)
+end
+
+function helpers.start()
+    if not (campaign and campaign.active) then return true end
+    if not dcsCommon.libCheck("helpers", helpers.requiredLibs) then return false end
+    local cfg = cfxZones.getZoneByName("helpersConfig")
+    if cfg then
+        for _, kind in ipairs(helpers.kinds) do kind.price = cfg:getNumberFromZoneProperty(kind.id, kind.price) end
+        for _, key in ipairs({ "confirmFrom", "droneMinutes", "tankerMinutes", "reconMinutes", "salvo" }) do
+            helpers[key] = cfg:getNumberFromZoneProperty(key, helpers[key])
+        end
+    end
+    helpers.watchOwners()
+    world.addEventHandler(helpers.events)
+    timer.scheduleFunction(helpers.begin, {}, timer.getTime() + 3) -- after startForce has its groups back
+    timer.scheduleFunction(helpers.update, {}, timer.getTime() + 5)
+    return true
+end
+
+if not helpers.start() then
+    trigger.action.outText("helpers aborted: missing libraries", 30)
+    helpers = nil
+end

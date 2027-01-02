@@ -282,7 +282,7 @@ function startForce.begin()
     end
     -- only now, so that a save can't miss the groups
     if persistence.active then persistence.registerModule("startForce", { persistData = startForce.saveData }) end
-    if not startForce.decided then timer.scheduleFunction(startForce.checkHelp, {}, timer.getTime() + 30) end
+    if not startForce.decided and #startForce.list > 0 then timer.scheduleFunction(startForce.checkHelp, {}, timer.getTime() + 30) end
 end
 
 function startForce.start()
@@ -303,7 +303,8 @@ function startForce.start()
     end
     table.sort(startForce.list, function(a, b) return a.zone.name < b.zone.name end)
     -- after campaign has cleared the closed parts of the map
-    if #startForce.list > 0 then timer.scheduleFunction(startForce.begin, {}, timer.getTime() + 1) end
+    -- also on maps without a starting force: helpers keeps its vehicles and troops here
+    timer.scheduleFunction(startForce.begin, {}, timer.getTime() + 1)
     return true
 end
 

@@ -116,6 +116,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     stock = dict(re.findall(r'^\| `((?:home|base|farp)(?:LongRange|Missiles|Bombs|Rockets|Bases)|equipment|longRange)` \| `(.+?)`', guide, re.M))
     config = dict(re.findall(r'^\| `(startMap|lastMap|forward\w+|sundays\d|seasonSundays|sundayPoints)` \| `(.+?)`', guide, re.M))
     scoring = dict(re.findall(r'^\| `(applyFactors)` \| `(.+?)`', guide, re.M))
+    shop = dict(re.findall(r'^\| `(drone|recon|tankers|resupply|repair|convoy|battery|capture|confirmFrom|droneMinutes|tankerMinutes|reconMinutes|salvo)` \| `(\d+)`', guide, re.M))
+    assert len(shop) == 13, shop
     forces = re.findall(r'^\| `(Start_(\d)_\w+)` \| (?:at `(.+?)`|x (-?\d+), y (-?\d+)) \| (\w+) \| ([^|]+?) \| ([^|]+?) \| `(.+?)` \| *(\d*) *\| *(\d*) *\|', guide, re.M)
     only = dict(re.findall(r'^\| `(\w+)` \| `aircraftOnly` = `(.+?)`', guide, re.M))
     for n in want:
@@ -180,6 +182,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
             {NUMBERS[n] for k, v in config.items() if k.startswith('forward') for n in v.split(',') if n in only})
     if scoring:
         key += 1; extra.append({**new, 'name': 'killLogConfig', 'zoneId': key, 'y': base['y'] + 55000, 'properties': as_list({'key': k, 'value': v} for k, v in scoring.items())})
+    key += 1; extra.append({**new, 'name': 'helpersConfig', 'zoneId': key, 'y': base['y'] + 60000, 'properties': as_list({'key': k, 'value': v} for k, v in shop.items())})
     for name, map_, at_, x, y, side, title, units, target, km, short in forces:
         assert target in byname, target; key += 1
         values = {'startForce': units, 'side': side, 'campaignMap': map_, 'title': title, 'roadTo': target, 'roadKm': km, 'whenShort': short}
@@ -220,7 +223,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     files['l10n/DEFAULT/campaign.lua'] = open(repo + '/Scripts/DML/campaign.lua', 'rb').read()
     num = max([m['maxDictId']] + [int(x) for k in res for x in re.findall(r'(\d+)$', str(k))]) + 1
     files['l10n/DEFAULT/startForce.lua'] = open(repo + '/Scripts/DML/startForce.lua', 'rb').read()
-    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num
+    files['l10n/DEFAULT/helpers.lua'] = open(repo + '/Scripts/DML/helpers.lua', 'rb').read()
+    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num; num += 1; hk = 'ResKey_Action_%d' % num
     # kill recording: killPoints then killLog, right after cfxZones (docs/kill-database.md)
     kill = {}
     for f in ('killPoints.lua', 'killLog.lua'):
@@ -228,7 +232,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         files['l10n/DEFAULT/' + f] = open(repo + '/Scripts/DML/' + f, 'rb').read()
         num += 1; kill['ResKey_Action_%d' % num] = f
     a, b = m.at['maxDictId']; M.put(a, b, str(num))
-    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', **kill}.items())); R.done()
+    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', hk: 'helpers.lua', **kill}.items())); R.done()
     files['l10n/DEFAULT/mapResource'] = R.text.encode()
 
     # --- load order: zones, persistence, campaign, the rest as it was
@@ -238,12 +242,12 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     assert any(x.get('file') == zk for x in acts), 'cfxZones and persistence are in different triggers'
     p = next(x for x in acts if x.get('file') == pk); acts.remove(p)
     i = next(i for i, x in enumerate(acts) if x.get('file') == zk) + 1
-    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk]]
+    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk, hk]]
     a, b = rule.at['actions']; M.put(a, b, lua(as_list(acts), 3).lstrip())
     line = m['trig']['actions'][idx]
     call = 'a_do_script_file(getValueResourceByKey(\\"%s\\"));'
     assert line.count(call % pk) == 1 and line.count(call % zk) == 1
-    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk]))
+    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk, hk]))
     a, b = m['trig']['actions'].at[idx]; M.put(a, b, '"' + line + '"')
     M.done(); files['mission'] = M.text.encode()
 
