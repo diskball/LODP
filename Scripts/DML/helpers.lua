@@ -57,7 +57,7 @@ helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo
 
 -- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
 helpers.aircraft = {
-    drone = { type = "MQ-9 Reaper", task = "AFAC", speed = 80, fuel = 1300, cruise = 4000, climb = 0.05, clear = 800 },
+    drone = { type = "MQ-9 Reaper", task = "AFAC", speed = 100, orbit = 80, fuel = 1300, cruise = 4000, climb = 0.05, clear = 800 },
     recon = { type = "Su-24MR", task = "Reconnaissance", speed = 220, fuel = 9000, cruise = 4500, climb = 0.08, clear = 800, flares = 96 },
     boom = { type = "KC-135", task = "Refueling", speed = 205, fuel = 55000, cruise = 6100, climb = 0.04, clear = 900 },
     basket = { type = "KC135MPRS", task = "Refueling", speed = 205, fuel = 55000, cruise = 4900, climb = 0.04, clear = 900 },
@@ -75,7 +75,9 @@ helpers.gunRange = 21000      -- metres, an M-109 reaches about 22 km
 helpers.seeRadius = 8000      -- metres around its mark that the drone searches
 helpers.reconRadius = 10000
 helpers.runwayWait = 300      -- seconds to wait for a clear runway before a start in the air
-helpers.takeoffWait = 420     -- a flight still on the ground after this many seconds starts again in the air
+helpers.takeoffWait = 420     -- a helicopter still on the ground after this many seconds starts again in the air
+helpers.taxiWait = 150        -- the same for a plane that stands or taxies, so that it doesn't block the runway
+helpers.airGap = 30           -- seconds between two starts in the air over the same airfield
 helpers.unloadTime = 60       -- seconds on the ground before the cargo counts
 helpers.maxFlight = 3 * 3600
 
@@ -84,6 +86,7 @@ helpers.marks = { {}, {} }    -- [side][word] = { point, id }
 helpers.waiting = { {}, {} }  -- [side][kind id] = order that can still be cancelled
 helpers.saved = { { convoy = nil, battery = nil }, {} } -- [side][kind] = { key = startForce key, to = zone name }
 helpers.number = 0
+helpers.airStarts = {}        -- [airfield] = time of the last start in the air
 
 startForce.types["M-109"] = { "M-109", "M109" }
 
@@ -141,6 +144,19 @@ function helpers.findOrigin(side, to, craft, except)
         end
     end
     return best, bestDist
+end
+
+--- Where the tankers and the drone start: the side's free spawn outside the battle, or its home base. Nobody
+--- can take those.
+function helpers.outsideBase(side, to)
+    local best, bestDist
+    for theZone, state in pairs(campaign.zones) do
+        if state == "fixed" and theZone.campaignBase and theZone.owner == side and isAirfield(theZone) then
+            local d = dist(vec2(theZone:getPoint()), to) + (campaign.homes[theZone] and 1e7 or 0)
+            if not best or d < bestDist then best, bestDist = theZone, d end
+        end
+    end
+    return best
 end
 
 --- The load zone of a base, a place where helicopters are known to fit
@@ -282,6 +298,7 @@ function helpers.spawnPart(flight, part, inAir)
             local ok, group = pcall(coalition.addGroup, id, craft.helicopter and Group.Category.HELICOPTER or Group.Category.AIRPLANE, data)
             if ok and group then
                 part.spawned, part.inAir, part.tookOff = timer.getTime(), inAir, inAir
+                if inAir then helpers.airStarts[flight.origin] = part.spawned end
                 log(part.name .. (inAir and " started in the air over " or " started at ") .. flight.origin.name)
                 return true
             end
@@ -309,10 +326,11 @@ end
 function helpers.manageParts(flight, now)
     local alive, waiting = {}, false
     for _, part in ipairs(flight.parts) do
+        local craft = helpers.aircraft[part.craft]
+        local airFree = now - (helpers.airStarts[flight.origin] or -1e9) >= helpers.airGap
         if not part.spawned then
-            local craft = helpers.aircraft[part.craft]
             local late = now - flight.bought > helpers.runwayWait
-            if craft.helicopter or late or helpers.runwayClear(campaign.airbases[flight.origin]) then
+            if craft.helicopter or late and airFree or not late and helpers.runwayClear(campaign.airbases[flight.origin]) then
                 if not helpers.spawnPart(flight, part, late and not craft.helicopter) then
                     part.tries = (part.tries or 0) + 1
                     if part.tries > 3 then part.failed = true end
@@ -322,8 +340,13 @@ function helpers.manageParts(flight, now)
         elseif not part.gone then
             local units = unitsOf(part)
             if not part.tookOff then
-                for _, unit in ipairs(units) do part.tookOff = part.tookOff or unit:inAir() end
-                if #units > 0 and not part.tookOff and now - part.spawned > helpers.takeoffWait then
+                local rolling = false
+                for _, unit in ipairs(units) do
+                    local v = unit:getVelocity()
+                    part.tookOff, rolling = part.tookOff or unit:inAir(), rolling or not craft.helicopter and v.x ^ 2 + v.z ^ 2 > 30 ^ 2
+                end
+                local wait = craft.helicopter and helpers.takeoffWait or helpers.taxiWait
+                if #units > 0 and not part.tookOff and not rolling and airFree and now - part.spawned > wait then
                     log(part.name .. " did not take off")
                     removePart(part); part.gone = nil
                     helpers.spawnPart(flight, part, true)
@@ -574,12 +597,12 @@ end
 
 function helpers.launch.drone(kind, side, price, point)
     local craft = helpers.aircraft.drone
-    local origin = helpers.findOrigin(side, point, craft)
+    local origin = helpers.outsideBase(side, point)
     if not origin then return nil, NO_FIELD end
     local flight = newFlight(kind, side, price, point, startHome(origin, side, craft), origin)
     flight.minutes = helpers.droneMinutes
     local alt = math.max(land.getHeight(point) + 4500, highest({ x = point.x - 4000, y = point.y }, { x = point.x + 4000, y = point.y }) + 2500)
-    stationPart(flight, "drone", "Drone", point, { id = "Orbit", params = { pattern = "Circle", point = point, speed = craft.speed, altitude = alt } })
+    stationPart(flight, "drone", "Drone", point, { id = "Orbit", params = { pattern = "Circle", point = point, speed = craft.orbit, altitude = alt } })
     function flight.onStation(f)
         tell(side, "Your targeting drone is on station for " .. f.minutes .. " minutes. Laser code " .. helpers.radio[side].laser
             .. ". F10 > Buy Helpers > Orders and status switches targets.", 30)
@@ -685,24 +708,11 @@ function helpers.tankerTrack(side)
     return best, along
 end
 
---- Where the tankers start: the side's free spawn outside the battle, or its home base. Nobody
---- can take those.
-function helpers.tankerBase(side, to)
-    local best, bestDist
-    for theZone, state in pairs(campaign.zones) do
-        if state == "fixed" and theZone.campaignBase and theZone.owner == side and isAirfield(theZone) then
-            local d = dist(vec2(theZone:getPoint()), to) + (campaign.homes[theZone] and 1e7 or 0)
-            if not best or d < bestDist then best, bestDist = theZone, d end
-        end
-    end
-    return best
-end
-
 local function tacanHz(channel) return (channel < 64 and 1088 + channel - 1 or 1025 + channel - 64) * 1000000 end -- Y channels
 
 function helpers.launch.tankers(kind, side, price)
     local centre, along = helpers.tankerTrack(side)
-    local origin = helpers.tankerBase(side, centre)
+    local origin = helpers.outsideBase(side, centre)
     if not origin then return nil, NO_FIELD end
     local flight = newFlight(kind, side, price, centre, startHome(origin, side, helpers.aircraft.boom), origin)
     flight.minutes = helpers.tankerMinutes

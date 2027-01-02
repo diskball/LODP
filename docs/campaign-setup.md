@@ -196,8 +196,8 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 | `reconMinutes` | `10` | how long recon marks stay on the F10 map |
 | `salvo` | `10` | rounds ordered for one fire mission |
 
-- **Where they start:** at the nearest airfield the side holds, never at a FARP. Planes take off from the runway when nobody is on it or low over the field. After 5 minutes of waiting they start in the air above it, and so does a flight that hasn't left the ground after 7 minutes. Helicopters lift off next to the load zone. Base repair and resupply start at a different airfield than the one they serve.
-- **Tankers** start only at the side's free spawn outside the battle, or at its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4).
+- **Where they start:** at the nearest airfield the side holds, never at a FARP. Planes take off from the runway when nobody is on it or low over the field. After 5 minutes of waiting they start in the air above it, one every 30 seconds. So does a plane that still stands or taxies after 2.5 minutes, and a helicopter still on the ground after 7. Helicopters lift off next to the load zone. Base repair and resupply start at a different airfield than the one they serve.
+- **Tankers and the drone** start only at the side's free spawn outside the battle, or at its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4).
 - **Limited airfields:** a base with `aircraftOnly` starts only helicopters while it is fought over, because its warehouse has no such planes.
 - **Ground helpers** are saved by `startForce.lua`, so that script now also runs on maps without a starting force. Survivors come back where they stood, with full ammunition.
 - **Flights** don't survive a restart. Each save puts the unused part of their price back into the saved bank account.

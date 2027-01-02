@@ -326,7 +326,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 
 | Helper | Price | What it does |
 |---|---|---|
-| **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes, lists vehicles within 8 km and lases them one by one, air defences first. Laser code: Blue 1688, Red 1687 |
+| **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes, lists vehicles within 8 km and lases them one by one, air defences first. It starts outside the battle, like the tankers, and the 45 minutes count from its arrival. Laser code: Blue 1688, Red 1687 |
 | **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 10 minutes |
 | **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. They start outside the battle, at your free spawn or home base. Their track, height, radio and TACAN are on your F10 map |
 | **Weapons resupply** | §1,500 | A C-130, or a CH-47 for a FARP, lands at a base you hold and fills every weapon back up to its starting amount, except long-range missiles |
@@ -348,6 +348,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 |---|---|---|
 | The neutral base on map 3 | Sukhumi to GJ21, 84 km over a high ridge, about 30 min | Senaki to Batumi, 80 km, about 25 min |
 | Tankers on station, map 3 | Sochi to a track above Sukhumi, about 13 min | Nalchik to a track south of Senaki, about 24 min |
+| Drone at an enemy base, map 3 | Sochi, about 35 to 45 min | Nalchik, about 40 to 45 min |
 | Repair of your MOB, map 3 | Sochi to Sukhumi, 117 km, about 35 min | Nalchik to Senaki, 193 km over the main ridge, about 55 min |
 
 ---

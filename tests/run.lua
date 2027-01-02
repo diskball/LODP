@@ -1846,13 +1846,13 @@ test("the drone starts on a clear runway, lases what it sees and goes home", fun
     helper_world()
     holds(buy("drone"), 'text "drone"', "without a mark"); eq(bank.acts.blue, 20000, "nothing paid")
     mark("Drone ", 2, 0, 400000)
-    M.addGroup({ name = "in the way", side = 2, category = 0, x = 0, z = 300000 })
+    M.addGroup({ name = "in the way", side = 2, category = 0, x = 0, z = 100000 })
     local surface = land.getSurfaceType; land.getSurfaceType = function() return 5 end
-    holds(buy("drone"), "starts at West3", "answer"); eq(bank.acts.blue, 19400, "paid"); M.run(60)
+    holds(buy("drone"), "starts at West2", "outside the battle"); eq(bank.acts.blue, 19400, "paid"); M.run(60)
     eq(helpers.active[2].drone.parts[1].spawned, nil, "runway in use")
     land.getSurfaceType = surface; M.run(6)
     local g = part(2, "drone"); local first = g.data.route.points[1]
-    eq(first.type, "TakeOff", "start"); eq(first.action, "From Runway", "start"); eq(first.airdromeId, 1, "airfield")
+    eq(first.type, "TakeOff", "start"); eq(first.action, "From Runway", "start"); eq(first.airdromeId, M.fields.West2:getID(), "airfield")
     holds(buy("drone"), "one already", "second"); holds(buy("drone", nil, 1), 'text "drone"', "Red has its own mark")
     eq(#M.spots, 0, "no laser on the way"); put(g, 0, 396000, true, 4500); M.run(12)
     eq(#M.spots, 1, "laser"); eq(M.spots[1].code, 1688, "code"); eq(M.said("Drone lases"), true, "report")
@@ -1862,15 +1862,23 @@ test("the drone starts on a clear runway, lases what it sees and goes home", fun
     eq(helpers.active[2].drone.target1 ~= target:getName(), true, "another target")
     Unit.getByName(helpers.active[2].drone.target1):destroy(); M.run(6); eq(M.said("target destroyed"), true, "kill seen"); eq(#M.spots, 3, "goes on")
     M.run(45 * 60); eq(M.spots[#M.spots].gone, true, "laser off at the end"); eq(#g.orders, 1, "way home")
-    put(g, 0, 302000, true, 800); M.run(12); eq(g:isExist(), false, "gone"); eq(helpers.active[2].drone, nil, "can buy again"); eq(helpers.refunds().blue, 0, "no refund")
+    put(g, 0, 102000, true, 800); M.run(12); eq(g:isExist(), false, "gone"); eq(helpers.active[2].drone, nil, "can buy again"); eq(helpers.refunds().blue, 0, "no refund")
 end)
 test("a lost flight isn't paid back, a second purchase needs the first one gone", function()
     helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(6); M.run(20)
     part(2, "drone"):destroy(); M.run(12); eq(M.said("targeting drone was lost"), true, "message"); eq(bank.acts.blue, 19400, "money"); eq(helpers.active[2].drone, nil, "free again")
 end)
 test("a plane that never takes off starts again in the air", function()
-    helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(400); eq(part(2, "drone").units[1].air, nil, "on the ground")
-    M.run(60); eq(part(2, "drone").units[1].air, true, "in the air"); eq(helpers.active[2].drone.state, "out", "still on its way")
+    helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(130); eq(part(2, "drone").units[1].air, nil, "on the ground")
+    part(2, "drone").units[1].speed = 60; M.run(60); eq(part(2, "drone").units[1].air, nil, "not during its take-off run"); part(2, "drone").units[1].speed = 8
+    M.run(10); eq(part(2, "drone").units[1].air, true, "in the air"); eq(helpers.active[2].drone.state, "out", "still on its way")
+end)
+test("two tankers that start in the air don't appear inside each other", function()
+    helper_world(); M.addGroup({ name = "in the way", side = 2, category = 0, x = 0, z = 100000 })
+    local surface = land.getSurfaceType; land.getSurfaceType = function() return 5 end
+    buy("tankers"); M.run(295); local parts = helpers.active[2].tankers.parts
+    eq(parts[1].spawned, nil, "waiting"); M.run(60); land.getSurfaceType = surface
+    eq(parts[1].inAir and parts[2].inAir, true, "both in the air"); eq(parts[2].spawned - parts[1].spawned >= 30, true, "one after the other")
 end)
 test("DCS refusing the aircraft gives the money back", function()
     helper_world(); mark("recon", 2, 0, 400000); coalition.addGroup = function() error("no") end
