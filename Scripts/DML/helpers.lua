@@ -984,15 +984,17 @@ local function label(kind, base) return kind.name .. (base and ", " .. base.name
 --- "artillery_commander_blue_1", an aircraft's slot is a number. Where the server's list can't be
 --- read, nobody is refused.
 function helpers.hasCommander(side)
-    local readable, found = false, false
+    local readable, found, seen = false, false, {}
     pcall(function()
         for _, id in pairs(net.get_player_list()) do
             local slot = tostring(net.get_player_info(id, "slot") or "")
             if slot ~= "" then readable = true end
-            if slot:find("^artillery_commander") and net.get_player_info(id, "side") == side then found = true end
+            seen[#seen + 1] = slot .. " side " .. tostring(net.get_player_info(id, "side"))
+            if slot:find("commander") and net.get_player_info(id, "side") == side then found = true end
         end
     end)
     if not readable then log("can't read the players' slots, so anyone can buy") end
+    if not found then log("no commander on side " .. side .. ", slots: " .. table.concat(seen, ", ")) end
     return found or not readable
 end
 
