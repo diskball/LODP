@@ -190,6 +190,7 @@ Object, Airbase, Controller, Weapon, Spot = { Category = enum(), isExist = funct
     getCategory = function(o) return o.objCategory or 1 end }, { Category = enum() }, {}, enum(), {}
 AI = setmetatable({}, { __index = function(t, k) local e = enum(); rawset(t, k, e); return e end })
 
+Airbase.getByName = function(n) for _, a in ipairs(airbases) do if a:getName() == n then return a end end end
 Airbase.Category = { AIRDROME = 0, HELIPAD = 1, SHIP = 2 }
 
 -- ---- engine tables ----------------------------------------------------------

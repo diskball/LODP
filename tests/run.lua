@@ -1827,7 +1827,7 @@ local function helper_world(config)
     M.fields.FARP_3.getDesc = function() return { category = 1 } end
     local trucks = Group.getByName("FARP_logistics_blue_FARP_3"); if trucks then trucks:destroy() end
     cfxZones.getZoneByName("FARP_3").owner = 0
-    M.load("helpers"); M.run(8)
+    M.load("helpers"); M.run(8); helpers.droneStart = { [3] = "West2, West4 field" }
     bank.acts.red, bank.acts.blue = 20000, 20000
     pilot("Ann", 2); pilot("Rob", 1)
 end
@@ -1842,17 +1842,14 @@ end
 local function part(side, id, n) return Group.getByName(helpers.active[side][id].parts[n or 1].name) end
 local function put(g, x, z, air, alt) for i, u in ipairs(g:getUnits()) do u.x, u.z, u.air, u.alt, u.speed = x + i * 20, z, air, alt or 0, air and 60 or 0 end end
 
-test("the drone starts on a clear runway, lases what it sees and goes home", function()
+test("the drone starts in the air, lases what it sees and goes home", function()
     helper_world()
     holds(buy("drone"), 'text "drone"', "without a mark"); eq(bank.acts.blue, 20000, "nothing paid")
     mark("Drone ", 2, 0, 400000)
-    M.addGroup({ name = "in the way", side = 2, category = 0, x = 0, z = 100000 })
-    local surface = land.getSurfaceType; land.getSurfaceType = function() return 5 end
-    holds(buy("drone"), "starts at West2", "outside the battle"); eq(bank.acts.blue, 19400, "paid"); M.run(60)
-    eq(helpers.active[2].drone.parts[1].spawned, nil, "runway in use")
-    land.getSurfaceType = surface; M.run(6)
+    holds(buy("drone"), "starts in the air near West2", "its place"); eq(bank.acts.blue, 19400, "paid"); M.run(6)
     local g = part(2, "drone"); local first = g.data.route.points[1]
-    eq(first.type, "TakeOff", "start"); eq(first.action, "From Runway", "start"); eq(first.airdromeId, M.fields.West2:getID(), "airfield")
+    eq(first.type, "Turning Point", "no runway"); eq(first.y, 100000, "place"); eq(first.alt, 4500, "height of its orbit"); eq(g.data.units[1].speed, 100, "speed")
+    eq(math.abs(g.data.units[1].heading - math.pi / 2) < 0.01, true, "heading east")
     holds(buy("drone"), "one already", "second"); holds(buy("drone", nil, 1), 'text "drone"', "Red has its own mark")
     eq(#M.spots, 0, "no laser on the way"); put(g, 0, 396000, true, 4500); M.run(12)
     eq(#M.spots, 1, "laser"); eq(M.spots[1].code, 1688, "code"); eq(M.said("Drone lases"), true, "report")
@@ -1864,21 +1861,34 @@ test("the drone starts on a clear runway, lases what it sees and goes home", fun
     M.run(45 * 60); eq(M.spots[#M.spots].gone, true, "laser off at the end"); eq(#g.orders, 1, "way home")
     put(g, 0, 102000, true, 800); M.run(12); eq(g:isExist(), false, "gone"); eq(helpers.active[2].drone, nil, "can buy again"); eq(helpers.refunds().blue, 0, "no refund")
 end)
+test("a new mark moves a flying drone, its time runs on", function()
+    helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(6); local g, f = part(2, "drone"), helpers.active[2].drone
+    put(g, 0, 200000, true, 4000); mark("drone", 2, 0, 390000); eq(f.target.y, 390000, "new target"); M.run(6); eq(#g.orders, 1, "new flight plan")
+    local points = g.orders[1].params.route.points
+    eq(points[1].y, 200000, "from where it is"); eq(points[#points].y, 390000, "to the mark"); eq(points[#points].task.params.tasks[1].id, "Orbit", "stays there")
+    for i, p in ipairs(points) do eq(p.alt >= 4000, true, "no dive at point " .. i) end
+    mark("drone", 2, 0, 390000); M.run(6); eq(#g.orders, 1, "the same mark again")
+    put(g, 0, 390000, true, 4500); M.run(6); eq(f.state, "station", "there"); M.run(20 * 60)
+    mark("drone", 2, 0, 405000); eq(f.state, "out", "moves on"); eq(M.said("25 min left"), true, "time left"); eq(#M.spots > 0 and M.spots[#M.spots].gone or #M.spots == 0, true, "laser off")
+    local back = helpers.refunds().blue; eq(back > 300 and back < 360, true, "refund " .. back)
+    M.run(26 * 60); eq(f.state, "home", "time up on the way")
+end)
 test("a lost flight isn't paid back, a second purchase needs the first one gone", function()
     helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(6); M.run(20)
     part(2, "drone"):destroy(); M.run(12); eq(M.said("targeting drone was lost"), true, "message"); eq(bank.acts.blue, 19400, "money"); eq(helpers.active[2].drone, nil, "free again")
 end)
-test("a plane that never takes off starts again in the air", function()
-    helper_world(); mark("drone", 2, 0, 400000); buy("drone"); M.run(130); eq(part(2, "drone").units[1].air, nil, "on the ground")
-    part(2, "drone").units[1].speed = 60; M.run(60); eq(part(2, "drone").units[1].air, nil, "not during its take-off run"); part(2, "drone").units[1].speed = 8
-    M.run(10); eq(part(2, "drone").units[1].air, true, "in the air"); eq(helpers.active[2].drone.state, "out", "still on its way")
+test("a helicopter that never takes off starts again in the air, but not while it moves", function()
+    helper_world(); helpers.findDamage = function() return { { text = "x", fix = function() end } } end
+    buy("repair", "West3"); M.run(400); local function unit() return part(2, "repair").units[1] end
+    eq(unit().air, nil, "on the ground"); unit().speed = 8; M.run(60); eq(unit().air, nil, "moving"); unit().speed = 0
+    M.run(10); eq(unit().air, true, "in the air"); eq(helpers.active[2].repair.state, "out", "still on its way")
 end)
-test("two tankers that start in the air don't appear inside each other", function()
-    helper_world(); M.addGroup({ name = "in the way", side = 2, category = 0, x = 0, z = 100000 })
-    local surface = land.getSurfaceType; land.getSurfaceType = function() return 5 end
-    buy("tankers"); M.run(295); local parts = helpers.active[2].tankers.parts
-    eq(parts[1].spawned, nil, "waiting"); M.run(60); land.getSurfaceType = surface
-    eq(parts[1].inAir and parts[2].inAir, true, "both in the air"); eq(parts[2].spawned - parts[1].spawned >= 30, true, "one after the other")
+test("planes near one airfield start apart from each other", function()
+    helper_world(); mark("recon", 2, 0, 400000); buy("tankers"); buy("resupply", "West3"); zone_of("West3").owner = 1; buy("recon"); M.run(6)
+    local starts = {}
+    for _, f in pairs(helpers.active[2]) do for _, p in ipairs(f.parts) do starts[#starts + 1] = Group.getByName(p.name).data.route.points[1] end end
+    eq(#starts, 4, "planes")
+    for i, a in ipairs(starts) do for k = 1, i - 1 do eq(math.abs(a.x - starts[k].x) >= 1500, true, "distance"); eq(a.alt >= 3000, true, "height") end end
 end)
 test("DCS refusing the aircraft gives the money back", function()
     helper_world(); mark("recon", 2, 0, 400000); coalition.addGroup = function() error("no") end
@@ -1898,13 +1908,16 @@ test("two tankers fly behind the front with their own frequencies", function()
     local pts = boom.data.route.points; local orbit = pts[#pts].task.params.tasks[1]
     eq(orbit.params.pattern, "Race-Track", "track"); eq(pts[1].task.params.tasks[1].id, "Tanker", "task")
     eq(helpers.active[2].tankers.target.y < 340000, true, "behind the front"); eq(boom.name:find("BLUE TANK") == nil, true, "name isn't scored as a tank")
-    put(boom, orbit.params.point.x, orbit.params.point.y, true, 6000); M.run(6)
+    local function reports() local n = 0; for _, m in ipairs(M.messages) do if m:find("^Your tankers are on station") then n = n + 1 end end; return n end
+    for _, g in ipairs({ boom, basket }) do put(g, orbit.params.point.x, orbit.params.point.y, true, 1500) end
+    M.run(6); eq(reports(), 0, "still too low"); for _, g in ipairs({ boom, basket }) do put(g, orbit.params.point.x, orbit.params.point.y, true, 5000) end
+    M.run(6); eq(reports(), 1, "one report")
     eq(boom.orders[1].params.frequency, 261000000, "frequency"); eq(boom.orders[2].params.channel, 61, "TACAN"); eq(boom.orders[2].params.frequency, 1148000000, "TACAN Hz")
     eq(basket.orders ~= nil, true, "the other one too"); holds(said_by(helpers.showStatus, 2), "on station, 60 min", "status")
 end)
 test("tankers start outside the battle and their track moves south where there is room", function()
-    helper_world(); buy("tankers"); eq(helpers.active[2].tankers.origin.name, "West2", "Blue's free spawn")
-    zone_of("West3").owner = 1; helpers.active[2].tankers = nil; holds(buy("tankers"), "starts at West2", "with its battle airfield lost")
+    helper_world(); buy("tankers"); eq(helpers.active[2].tankers.origin, "near West2", "Blue's free spawn")
+    zone_of("West3").owner = 1; helpers.active[2].tankers = nil; holds(buy("tankers"), "in the air near West2", "with its battle airfield lost")
     helpers.tankerSouth = 0; local old = helpers.tankerTrack(2); helpers.tankerSouth = 30
     eq(helpers.tankerTrack(2).x, old.x - 30000, "further south")
     M.height = function(p) return p.x < old.x - 32000 and 4500 or 0 end; eq(helpers.tankerTrack(2).x, old.x - 10000, "not over the mountains"); M.height = nil
@@ -1951,7 +1964,7 @@ test("capture helicopters start at an airfield, land and their troops take a neu
     cfxMX.getGroupFromDCSbyName = function(n) return { units = { { type = "Soldier M4", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 }, { type = "Soldier RPG", x = 0, y = 0 } } } end
     buy("capture", "FARP_3"); M.run(6)
     local g, flight = part(2, "capture"), helpers.active[2].capture
-    eq(#g.units, 2, "two helicopters"); eq(g.data.route.points[1].type, "TakeOffGroundHot", "start"); eq(flight.origin.name, "West3", "airfield")
+    eq(#g.units, 2, "two helicopters"); eq(g.data.route.points[1].type, "TakeOffGroundHot", "start"); eq(flight.origin, "at West3", "airfield")
     local land_; for _, p in ipairs(g.data.route.points) do local t = p.task.params.tasks[1]; if t then land_ = t end end
     eq(land_.id, "Land", "task"); put(g, flight.target.x, flight.target.y, true, 50); M.run(20); eq(flight.state, "out", "in the air")
     g.units[1]:destroy(); put(g, flight.target.x, flight.target.y, false); M.run(70)
@@ -1969,7 +1982,7 @@ test("resupply lands at the base and fills up everything but long-range missiles
     helper_world(); local at
     SWS = { restock = function(ab) at = ab:getName(); return 7 end }
     buy("resupply", "West3"); M.run(6); local g, f = part(2, "resupply"), helpers.active[2].resupply
-    eq(f.origin.name, "West2", "another airfield"); eq(g.units[1].typeName, "C-130", "plane"); local p = g.data.route.points
+    eq(f.origin, "near West2", "another airfield"); eq(g.units[1].typeName, "C-130", "plane"); local p = g.data.route.points
     eq(p[#p].type, "Land", "lands"); eq(at, nil, "not yet"); put(g, 0, 300000, false); M.run(50); eq(at, nil, "still unloading"); M.run(20)
     eq(at, "West3 field", "restocked"); eq(M.said("7 kinds of weapon"), true, "message"); M.run(130); eq(g:isExist(), false, "leaves"); eq(helpers.active[2].resupply, nil, "done")
 end)
@@ -1978,7 +1991,7 @@ test("base repair replaces lost defences only when its helicopter gets there", f
     mobDefences = { activeOwner = { West3 = 2 }, places = { West3 = { x = 1, y = 2 } }, activeGroups = {}, blueTemplate = "B",
         destroyGroup = function() end, spawnAt = function(n, s, p) fixed = n .. s .. p.x end }
     holds(buy("repair", "West3"), "air defence", "answer"); M.run(6); local g, f = part(2, "repair"), helpers.active[2].repair
-    eq(g.units[1].typeName, "CH-47D", "helicopter"); eq(f.origin.name, "West2", "another airfield"); eq(fixed, nil, "not yet")
+    eq(g.units[1].typeName, "CH-47D", "helicopter"); eq(f.origin, "at West2", "another airfield"); eq(fixed, nil, "not yet")
     zone_of("West3").owner = 3; put(g, f.target.x, f.target.y, false); M.run(4); zone_of("West3").owner = 3; M.run(70)
     eq(fixed, "West321", "repaired under attack"); mobDefences = nil
 end)
