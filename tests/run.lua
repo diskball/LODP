@@ -1144,6 +1144,24 @@ local function load_stock(before, props)
     M.load("dcsCommon", "cfxZones", "sws"); M.run(10)
     return stock
 end
+test("a base with aircraftOnly keeps its aircraft, and others that land there don't become slots", function()
+    local held = { ["A-10C_2"] = 100, ["UH-1H"] = 100 }
+    load_stock(function()
+        local ab = world.getAirbases()[2]; local old = ab.getWarehouse
+        ab.getWarehouse = function()
+            local w = old(); local set, get = w.setItem, w.getInventory
+            w.getInventory = function() local t = get(); for k, n in pairs(held) do if n > 0 then t.aircraft[k] = n end end; return t end
+            w.setItem = function(self, k, n) if k:find("^weapons") then set(self, k, n) else held[k] = n end end
+            return w
+        end
+        local function zone(v) return { getStringFromZoneProperty = function() return v end } end
+        campaign = { active = true, airbases = { [zone("helicopters, A-10")] = ab, [zone("")] = world.getAirbases()[1] } }
+        persistence = { mainDir = "SG\\Missions\\" }
+    end)
+    held["A-10C_2"], held["UH-1H"], held["C-130J-30"] = 0, 98, 1; M.run(25)
+    eq(held["A-10C_2"], 100, "A-10"); eq(held["UH-1H"], 100, "UH-1H"); eq(held["C-130J-30"], 0, "C-130J")
+    M.files[PATH] = 1; M.run(100); eq(M.content[PATH]:find("A-10", 1, true), nil, "aircraft in the save"); eq(#M.errors, 0, "errors")
+end)
 local function crate(name, x, items)
     local o = { items = items, x = x, alive = true }
     function o:getName() return name end

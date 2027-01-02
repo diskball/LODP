@@ -264,6 +264,36 @@ function SWS.changes()
   return changed
 end
 
+--- Bases that offer only some aircraft: a campaign zone with the property aircraftOnly. The mission's
+--- warehouse holds the allowed types in limited numbers, and those amounts are kept, so the allowed
+--- ones never run out. Any other type that lands there and is left behind doesn't become a slot.
+SWS.aircraftSeconds = 20
+function SWS.keepAircraft()
+  local kept = {} -- [airbase] = { [type] = amount }
+  for theZone, airbase in pairs(campaign and campaign.active and campaign.airbases or {}) do
+    if theZone:getStringFromZoneProperty("aircraftOnly", "") ~= "" then
+      local ok, have = pcall(function() return airbase:getWarehouse():getInventory().aircraft end)
+      if ok and have and next(have) then
+        kept[airbase] = {}
+        for name, amount in pairs(have) do kept[airbase][name] = amount end
+      else env.error("Simple Warehouse Saving: no aircraft listed at " .. airbase:getName() .. ", so they are not limited") end
+    end
+  end
+  if not next(kept) then return end
+  timer.scheduleFunction(function(_, now)
+    for airbase, start in pairs(kept) do
+      local ok, err = pcall(function()
+        local w = airbase:getWarehouse()
+        local have = w:getInventory().aircraft or {}
+        for name in pairs(have) do if not start[name] then w:setItem(name, 0) end end
+        for name, amount in pairs(start) do if have[name] ~= amount then w:setItem(name, amount) end end
+      end)
+      if not ok then env.error("Simple Warehouse Saving: aircraft: " .. tostring(err)) end
+    end
+    return now + SWS.aircraftSeconds
+  end, {}, timer.getTime() + SWS.aircraftSeconds)
+end
+
 -- Crates of dynamic cargo. DCS takes the contents from the base where a crate is made and adds
 -- them to the base where it is unloaded. A crate on its way at a restart is gone, so its
 -- contents go back to the base it came from.
@@ -401,6 +431,7 @@ end
 
 if SWS.limits then
   SWS.setStartingStock()
+  SWS.keepAircraft()
   -- saving starts only after this, so a failed start can't overwrite the save
   timer.scheduleFunction(function()
     SWS.findItems()

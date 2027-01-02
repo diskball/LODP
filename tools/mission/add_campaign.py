@@ -61,9 +61,10 @@ def lua(v, ind):
 def as_list(items): return {i + 1: x for i, x in enumerate(items)}
 def props(z): return {p['key'].strip(): p['value'] for p in z['properties'].values()}
 
+NUMBERS = {'Batumi': 22} # for aircraftOnly
 HOME, AIRFIELDS = (12, 29), (16, 18, 20, 21, 22, 23, 26, 27, 28, 32) # DCS airbase numbers of the campaign, Caucasus
 
-def limit_stock(files, stock, log):
+def limit_stock(files, stock, log, only={}):
     """Limited munitions with starting amounts, and dynamic cargo, at every base. sws.lua uses the same rules."""
     listed = [l.strip().split(' = ') for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'weapon_list.txt')) if l.strip()]
     simple = lambda x: re.sub(r'[\s_-]', '', x.lower())
@@ -84,6 +85,15 @@ def limit_stock(files, stock, log):
             for k, v in (('unlimitedMunitions', 'false'), ('dynamicCargo', 'true')): a, b = w.at[k]; W.put(a, b, v)
             if kind != 'home' and w.get('allowHotStart'):
                 a, b = w.at['allowHotStart']; W.put(a, b, 'false'); log('hot start turned off at', part, num)
+            if kind == 'base' and num in only:
+                starts = tuple(simple(x) for x in only[num].split(',')); allowed = []
+                a, b = w.at['unlimitedAircrafts']; W.put(a, b, 'false')
+                for sort, types_ in w['aircrafts'].items():
+                    for name, item in types_.items():
+                        yes = sort == 'helicopters' and 'helicopters' in starts or simple(name).startswith(starts)
+                        a, b = item.at['initialAmount']; W.put(a, b, '100' if yes else '0')
+                        if yes and sort != 'helicopters': allowed.append(name)
+                log('aircraft only at airport', num, 'besides helicopters:', ', '.join(sorted(allowed)))
             a, b = w.at['weapons']
             W.put(a, b, lua(as_list({'wsType': as_list(int(x) for x in ws.split(',')), 'initialAmount': amount(kind, name)}
                 for ws, name in types.items()), 3).lstrip())
@@ -98,6 +108,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     config = dict(re.findall(r'^\| `(startMap|lastMap|forward\w+|sundays\d|seasonSundays|sundayPoints)` \| `(.+?)`', guide, re.M))
     scoring = dict(re.findall(r'^\| `(applyFactors)` \| `(.+?)`', guide, re.M))
     forces = re.findall(r'^\| `(Start_(\d)_\w+)` \| (?:at `(.+?)`|x (-?\d+), y (-?\d+)) \| (\w+) \| ([^|]+?) \| ([^|]+?) \| `(.+?)` \| *(\d*) *\| *(\d*) *\|', guide, re.M)
+    only = dict(re.findall(r'^\| `(\w+)` \| `aircraftOnly` = `(.+?)`', guide, re.M))
     if admins: config['admins'] = admins
     zin = zipfile.ZipFile(src); files = {i.filename: zin.read(i) for i in zin.infolist()}
     M = Doc(files['mission'].decode('utf-8')); R = Doc(files['l10n/DEFAULT/mapResource'].decode('utf-8'))
@@ -119,7 +130,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
             **{n: {'garrison': 'true', 'garrisonAtStart': 'true'} for n in ('Blue Factory 2', 'Red Factory 2')}}
     for name in sorted(owned & set(want)):
         map_, owner = want[name]; old = props(byname[name])['owner']
-        rewrite(byname[name], {'campaignMap': map_, 'owner': owner, **even.get(name, {})})
+        rewrite(byname[name], {'campaignMap': map_, 'owner': owner, **even.get(name, {}), **({'aircraftOnly': only[name]} if name in only else {})})
         if old != owner: log('owner  %-20s %s -> %s' % (name, old, owner))
     for name, z in byname.items():
         if name.startswith('Loadzone ') and 'owner' in props(z): rewrite(z, {}, ('owner', 'zoneType')); log('load zone owner removed:', name)
@@ -154,7 +165,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     if stock:
         assert len(stock) == 15, stock; key += 1
         extra.append({**new, 'name': 'stockConfig', 'zoneId': key, 'y': base['y'] + 50000, 'properties': as_list({'key': k, 'value': v} for k, v in stock.items())})
-        limit_stock(files, stock, log)
+        limit_stock(files, stock, log, {NUMBERS[n]: v for n, v in only.items()})
     if scoring:
         key += 1; extra.append({**new, 'name': 'killLogConfig', 'zoneId': key, 'y': base['y'] + 55000, 'properties': as_list({'key': k, 'value': v} for k, v in scoring.items())})
     for name, map_, at_, x, y, side, title, units, target, km, short in forces:

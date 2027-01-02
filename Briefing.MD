@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v17**. Its numbers come from the mission file and its scripts. v17 has passed the script tests but **has not been flown in DCS yet**.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v18**. Its numbers come from the mission file and its scripts. v18 has passed the script tests but **has not been flown in DCS yet**.
 
 **In short**
 
@@ -57,7 +57,7 @@ Distances are straight lines. "Free spawn" means no aircraft fee. All bases not 
 | Senaki-Kolkhi | Airfield (MOB) | Red | GH02, 64 km | air defence group |
 | FARP GH30 | FARP | Red | GH02, 34 km | nothing |
 | FARP KM56 | FARP | Red | GH02, 77 km | nothing |
-| Batumi | Airfield (MOB) | Neutral | Red KM56 66 km, Blue GH02 119 km | air defence group |
+| Batumi | Airfield (MOB), some aircraft only | Neutral | Red KM56 66 km, Blue GH02 119 km | air defence group |
 | FARP GJ21 | FARP | Neutral | Blue FH86 62 km, Red GH30 112 km | garrison |
 | Neutral Factory | §250 per 30 min | Neutral | Blue FH86 80 km, Red GH30 131 km | garrison |
 
@@ -71,10 +71,12 @@ Free spawns: Blue from Anapa and Sochi, Red from Tbilisi and Nalchik.
 | Light column | 4 BMP-3, 1 Shilka | Near Karachayevsk, about 30 km by road from GJ21 | Near Kobuleti, about 30 km by road from Batumi | Taking the neutral base |
 
 - **To command it** you need the Combined Arms module and one of the three Tactical Commander slots on your side. The groups stand still until someone moves them.
-- **Blue's column** passes the Neutral Factory on its way to GJ21. Red's target is worth more: Batumi has a runway, and its new owner gets an air defence group.
+- **Blue's column** passes the Neutral Factory on its way to GJ21. Red's target is worth more: Batumi has a runway and some aircraft, and its new owner gets an air defence group.
 - **Extra help:** if your side has at least 2 players fewer, it gets 2 T-55 and 1 BMP-3 at the strike group's FARP. Players are counted once per battle, after both sides have had players for 10 minutes.
 - **One force per battle.** Lost vehicles stay lost on later Sundays, and survivors stay where they stood.
 - The light column has 5 vehicles and a capture takes 4, so it can lose only one.
+
+**Batumi has only some aircraft:** all helicopters, A-10, AV-8B, AJS 37 Viggen, F-4E and every Mirage F1. It's close to Red's bases, so this keeps it from becoming Red's second full airfield. The rule is the same for both sides. Any aircraft may still land, rearm and unload cargo there once your side holds it.
 
 ### Map 2: Blue's last stand
 
@@ -164,12 +166,13 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 
 ## 6. Airframes and where they fly from
 
-**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every base your side holds.** What differs is the fee and the weapons in the warehouse. FARPs are for helicopters. Hot starts work only at the two home bases.
+**Every flyable aircraft is available to both sides, in unlimited numbers, with unlimited fuel, at every base your side holds, except Batumi.** What differs is the fee and the weapons in the warehouse. FARPs are for helicopters. Hot starts work only at the two home bases.
 
 | Base | Aircraft | Fee | Hot start | Long-range missiles, each type |
 |---|---|---|---|---|
 | Anapa, Tbilisi | all | none | yes | 48 |
 | Free spawn just outside the battle | all | none | no | 10 |
+| Batumi | helicopters, A-10, AV-8B, AJS 37, F-4E, Mirage F1 | yes | no | 10 |
 | Other campaign airfields | all | yes | no | 10 |
 | FARPs | helicopters | yes | no | 0 |
 
@@ -279,7 +282,7 @@ Starting amounts of **each weapon type at each base**:
 | Bombs | 400 | 200 | 80 |
 | Rockets | 4,000 | 2,000 | 800 |
 | Fuel tanks, pods and racks | 1,000 | 1,000 | 1,000 |
-| Aircraft and fuel | unlimited | unlimited | unlimited |
+| Aircraft and fuel | unlimited | unlimited (Batumi: only the types in section 2) | unlimited |
 
 Campaign airfields: Maykop, Sochi, Gudauta, Sukhumi, Batumi, Senaki, Mineralnye Vody, Nalchik, Mozdok and Beslan.
 

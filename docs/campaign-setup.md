@@ -103,6 +103,7 @@ Changes that make the two sides equal:
 | Zone | Change |
 |---|---|
 | `Batumi`, `Beslan` | `zoneType` = `MOB`, plus two trigger zones each: `MOB_DEFENCES_Batumi_1` and `_2`, `MOB_DEFENCES_Beslan_1` and `_2`, clear of the runway and inside the base zone |
+| `Batumi` | `aircraftOnly` = `helicopters, A-10, AV8B, Mirage-F1, AJS37, F-4E`, so that it is no second full airfield for Red on map 3 (section 5) |
 | `Nalchik` | two trigger zones, `MOB_DEFENCES_Nalchik_1` and `_2`, for its air defence as a forward base on map 3 |
 | `Nalchik`, `Mozdok` | `garrison` = `true`, as at `Gudauta` and `Sochi-Adler` |
 | `Gudauta`, `Nalchik` | also `garrisonAtStart` = `true`: the attacker's airfield starts with a garrison on maps 2 and 4. On map 3 Nalchik is a forward base and gets none |
@@ -145,6 +146,8 @@ The Red JTAC template must be named `RED JTAC` with one space, or Red pays for a
 - Without a `stockConfig` zone, the stock script works as before.
 
 Zone names don't have to match the DCS airbase names. The script uses the nearest airbase within 5 km of the zone centre. It also ignores the `owner` that the Anapa and Tbilisi load zones carry.
+
+**Bases with only some aircraft.** A zone with `aircraftOnly` needs a matching warehouse: turn off unlimited aircraft there, give the allowed types 100 each and all others 0. The property lists how the DCS names begin, and `helicopters` stands for every helicopter. `tools/mission/add_campaign.py` fills the warehouse from it, so to change the list, edit it in section 4 and build the mission again. During the mission the stock script puts the amounts back every 20 seconds. So the allowed types never run out, and another aircraft left there doesn't become a slot. Landing, rearming and unloading cargo work for every aircraft.
 
 **Hot starts.** Allow them only at Anapa and Tbilisi, so neither side has an extra airfield for them. In the 2.0 mission Maykop allows them too: turn that off in its warehouse.
 
@@ -193,6 +196,7 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 8. Does a kill give the points in the briefing for that weapon and target, and does the landing report show them?
 9. Can a Mi-8 land at neutral Batumi without being moved to spectators?
 10. Does each side find its ground force on a road (search `dcs.log` for `startForce`), and can a commander move and drive it? How long do the columns take, and can they get through?
-11. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
+11. Does Batumi offer only the listed aircraft once a side holds it, and is that still so after an F-16 or a C-130J has landed there and its pilot has left?
+12. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).
