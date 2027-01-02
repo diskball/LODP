@@ -92,12 +92,19 @@ def limit_stock(files, stock, log, only={}):
                     for name, item in types_.items():
                         yes = sort == 'helicopters' and 'helicopters' in starts or simple(name).startswith(starts)
                         a, b = item.at['initialAmount']; W.put(a, b, '100' if yes else '0')
+                        if not yes and item.get('unlimited'): a, b = item.at['unlimited']; W.put(a, b, 'false') # it wins over unlimitedAircrafts
                         if yes and sort != 'helicopters': allowed.append(name)
                 log('aircraft only at airport', num, 'besides helicopters:', ', '.join(sorted(allowed)))
             a, b = w.at['weapons']
             W.put(a, b, lua(as_list({'wsType': as_list(int(x) for x in ws.split(',')), 'initialAmount': amount(kind, name)}
                 for ws, name in types.items()), 3).lstrip())
-    W.done(); files['warehouses'] = W.text.encode()
+    W.done()
+    for part, places in W.t.items(): # nothing that is limited may be unlimited one by one
+        for num, w in places.items():
+            loose = [i for i in w['weapons'].values() if i.get('unlimited')]
+            if not w['unlimitedAircrafts']: loose += [k for d in w['aircrafts'].values() for k, i in d.items() if i['unlimited'] and not i['initialAmount']]
+            assert not loose and not w['unlimitedMunitions'], (part, num, loose)
+    files['warehouses'] = W.text.encode()
     log('limited stock:', len(types), 'weapon types at', count)
 
 def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who may end a Sunday, with commas

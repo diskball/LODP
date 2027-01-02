@@ -270,15 +270,18 @@ end
 SWS.aircraftSeconds = 20
 SWS.aircraftAmount = 100
 
---- Aircraft types whose names begin as in this list, from everything this DCS version knows
+--- Aircraft types on this list, from everything this DCS version knows: [name] = true. An entry is
+--- how names begin, or "helicopters" for all of them. Second result: every type it knows.
 function SWS.aircraftTypes(list)
   local found, ok, map = {}, pcall(function() return Warehouse.getResourceMap() end)
-  for name, ws in pairs(ok and type(map) == "table" and map or {}) do
+  map = ok and type(map) == "table" and map or {}
+  for name, ws in pairs(map) do
     for start in list:gmatch("[^,]+") do
-      if type(ws) == "table" and ws[1] == 1 and simple(name):find(simple(start), 1, true) == 1 then found[#found + 1] = name end
+      start = simple(start)
+      if type(ws) == "table" and ws[1] == 1 and (simple(name):find(start, 1, true) == 1 or start == "helicopters" and ws[2] == 2) then found[name] = true end
     end
   end
-  return found
+  return found, map
 end
 
 function SWS.keepAircraft()
@@ -289,8 +292,15 @@ function SWS.keepAircraft()
       local ok, have = pcall(function() return airbase:getWarehouse():getInventory().aircraft end)
       if ok and have and next(have) then
         kept[airbase] = {}
-        for name, amount in pairs(have) do kept[airbase][name] = amount end
-        for _, name in ipairs(SWS.aircraftTypes(list)) do
+        local types, known = SWS.aircraftTypes(list)
+        for name, amount in pairs(have) do -- for a type DCS tells nothing about, trust the mission file
+          if types[name] or not known[name] then kept[airbase][name] = amount
+          else
+            pcall(function() airbase:getWarehouse():setItem(name, 0) end)
+            env.warning("Simple Warehouse Saving: " .. name .. " is in the mission file at " .. airbase:getName() .. " but not in aircraftOnly, so it was taken out")
+          end
+        end
+        for name in pairs(types) do
           if not have[name] then
             kept[airbase][name] = SWS.aircraftAmount
             pcall(function() airbase:getWarehouse():setItem(name, SWS.aircraftAmount) end)

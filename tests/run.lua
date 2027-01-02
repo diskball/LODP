@@ -1145,7 +1145,7 @@ local function load_stock(before, props)
     return stock
 end
 test("a base with aircraftOnly keeps its aircraft, and others that land there don't become slots", function()
-    local held = { ["A-10C_2"] = 100, ["UH-1H"] = 100 }
+    local held = { ["A-10C_2"] = 100, ["UH-1H"] = 100, ["Su-27"] = 1073741823 }
     load_stock(function()
         local ab = world.getAirbases()[2]; local old = ab.getWarehouse
         ab.getWarehouse = function()
@@ -1158,9 +1158,10 @@ test("a base with aircraftOnly keeps its aircraft, and others that land there do
         campaign = { active = true, airbases = { [zone("helicopters, A-10, F-104G")] = ab, [zone("")] = world.getAirbases()[1] } }
         persistence = { mainDir = "SG\\Missions\\" }
         local map = Warehouse.getResourceMap
-        Warehouse.getResourceMap = function() local m = map(); m["F-104G"], m["F-16C_50"] = { 1, 1, 1, 999 }, { 1, 1, 1, 275 }; return m end
+        Warehouse.getResourceMap = function() local m = map(); m["F-104G"], m["F-16C_50"] = { 1, 1, 1, 999 }, { 1, 1, 1, 275 }
+            m["A-10C_2"], m["UH-1H"], m["Su-27"] = { 1, 1, 6, 58 }, { 1, 2, 6, 166 }, { 1, 1, 1, 3 }; return m end
     end)
-    eq(held["F-104G"], 100, "F-104G, newer than the mission"); eq(held["F-16C_50"], nil, "F-16C")
+    eq(held["F-104G"], 100, "F-104G, newer than the mission"); eq(held["F-16C_50"], nil, "F-16C"); eq(held["Su-27"], 0, "Su-27, unlimited in the mission file"); eq(held["UH-1H"], 100, "UH-1H at the start")
     held["A-10C_2"], held["UH-1H"], held["C-130J-30"] = 0, 98, 1; M.run(25)
     eq(held["A-10C_2"], 100, "A-10"); eq(held["UH-1H"], 100, "UH-1H"); eq(held["C-130J-30"], 0, "C-130J")
     M.files[PATH] = 1; M.run(100); eq(M.content[PATH]:find("A-10", 1, true), nil, "aircraft in the save"); eq(#M.errors, 0, "errors")

@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v18**. Its numbers come from the mission file and its scripts. v18 has passed the script tests but **has not been flown in DCS yet**.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v19**. Its numbers come from the mission file and its scripts. v19 has passed the script tests. v18 was started in DCS, and testing goes on.
 
 **In short**
 
