@@ -2071,8 +2071,8 @@ test("base repair replaces lost defences only when its helicopter gets there", f
 end)
 -- ---- CTLD shelters ----------------------------------------------------------------------------
 -- One building in each load zone but that of East3. M.buildings: what stands in DCS, by unit name.
-local function shelter_world()
-    M.buildings = {}; start_campaign()
+local function shelter_world(more)
+    M.buildings = {}; start_campaign(nil, more)
     local list = {}
     for _, b in ipairs(BASES) do
         if b[1] ~= "East3" then
@@ -2111,6 +2111,48 @@ test("a destroyed shelter stops CTLD at its own base until it is rebuilt", funct
     eq(ctld.zones["Loadzone West3"], true, "open again"); eq(M.buildings["Shelter West3-1"].life, 100, "building"); eq(marks_lost(), 0, "mark"); eq(shelters.isDown("Loadzone West3"), false, "stays up")
     eq(unitPersistence.statics["Shelter West3-1"].isDead, false, "the next save knows"); unitPersistence = nil
     M.buildings["Shelter West3-1"].gone = true; M.run(12); eq(ctld.zones["Loadzone West3"], false, "can be destroyed again"); eq(shelters.damageAt(cfxZones.getZoneByName("FARP_3")), nil, "others undamaged")
+end)
+--- A shelter world with scores, and a pilot in the air
+local function shelter_hunt(config)
+    M.messages = {}; config = config or {}; config.landing, config.deferred, config.score2finance = 10, "yes", 2
+    shelter_world({ M.zone("playerScoreConfig", 0, 0, config), M.zone("safe", MOB[1], MOB[2], { scoreSafe = "neutral" }) })
+    M.load("killPoints", "killLog"); M.run(2); set_score(0)
+    local p = spawn("F-16C_50", MOB); M.run(20); M.event("S_EVENT_TAKEOFF", p); M.run(60); bank.acts.blue = 0
+    return p
+end
+local function shelter_at(name) -- as DCS passes it in an event
+    return { getName = function() return "Shelter " .. name .. "-1" end, getTypeName = function() return "Shelter" end, getCoalition = function() return 1 end,
+        getDesc = function() return { typeName = "Shelter", attributes = { Vehicles = true } } end, getPoint = function() return { x = 0, y = 0, z = 0 } end }
+end
+local function bomb_shelter(p, name, kill) -- kill: DCS also reports the kill
+    local bomb = { target = shelter_at(name), weapon = M.weapon("Mk_82", { category = 3 }) }
+    M.combat("S_EVENT_HIT", p, bomb); M.buildings["Shelter " .. name .. "-1"].gone = true
+    if kill then M.combat("S_EVENT_KILL", p, bomb) end
+    M.run(3)
+end
+for _, kill in ipairs({ false, true }) do
+    test("an enemy shelter pays 250 points and 500 money once, after landing" .. (kill and ", also when DCS reports the kill" or ""), function()
+        local p = shelter_hunt(); bomb_shelter(p, "RedHome", kill); eq(shelters.isDown("Loadzone RedHome"), true, "closed at once")
+        eq(M.said("250 points for the pilot and §500 for your side after a safe landing"), true, "announced"); eq(score(), 0, "nothing in the air"); eq(bank.acts.blue, 0, "no money in the air")
+        land_at(p, MOB); M.run(15); eq(score(), 260, "250 and 10 for the landing"); eq(bank.acts.blue, 520, "500 and 20 for the landing"); eq(M.said("1 CTLD shelter"), true, "in the report")
+        if kill then local k = rows("kill"); eq(k[#k].points, "250", "database") end
+    end)
+end
+test("no reward for an own or neutral shelter, a crash, an old hit or AI", function()
+    local function paid(name, prepare)
+        local p = shelter_hunt(); if prepare then prepare(p) end
+        bomb_shelter(p, name, true); eq(shelters.isDown("Loadzone " .. name), true, "destroyed"); eq(M.said("points for the pilot"), false, "nothing announced")
+        land_at(p, MOB); M.run(15); return score()
+    end
+    eq(paid("West3"), 10, "own"); eq(paid("RedHome", function() zone_of("RedHome").owner = 0 end), 10, "neutral")
+    local p = shelter_hunt(); bomb_shelter(p, "RedHome"); lose_unnamed(p); M.run(30); eq(score(), 0, "crashed"); local q = spawn("F-16C_50", MOB); M.event("S_EVENT_TAKEOFF", q); M.run(60); land_at(q, MOB); M.run(15); eq(score(), 10, "nor on the next flight")
+    p = shelter_hunt(); local hit = { target = shelter_at("RedHome") }; M.combat("S_EVENT_HIT", p, hit); M.run(200); M.buildings["Shelter RedHome-1"].gone = true; M.run(12); eq(M.said("points for the pilot"), false, "old hit")
+    p = shelter_hunt(); M.combat("S_EVENT_HIT", p, hit); local tank = M.addGroup({ name = "gun", side = 2, category = 2, type = "M-109", x = 0, z = 0 }).units[1]
+    M.combat("S_EVENT_HIT", tank, hit); M.buildings["Shelter RedHome-1"].gone = true; M.run(12); eq(M.said("points for the pilot"), false, "the artillery finished it")
+    p = shelter_hunt({ shelter = 0 }); bomb_shelter(p, "RedHome", true); land_at(p, MOB); M.run(15); eq(score(), 10, "switched off")
+end)
+test("a repaired shelter pays again", function()
+    local p = shelter_hunt(); bomb_shelter(p, "RedHome", true); shelters.rebuild("Loadzone RedHome"); M.run(130); bomb_shelter(p, "RedHome", true); land_at(p, MOB); M.run(15); eq(score(), 510, "twice")
 end)
 test("a destroyed shelter survives a restart, a new battle has them all", function()
     shelter_world(); M.buildings["Shelter West3-1"].gone = true; M.run(12); persistence.doSaveMission(); M.messages = {}

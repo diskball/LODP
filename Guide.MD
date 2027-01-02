@@ -1,6 +1,6 @@
 # LODP Guide
 
-How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v27**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
+How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v28**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
 
 **Find your part**
 
@@ -152,7 +152,7 @@ A base can't be taken while one enemy ground unit stands in its circle, which ha
 
 **What the weapon changes:** an unguided bomb or rocket pays 1.5 times the points on a tank, a gun 2 times on air defences. Precise weapons pay the normal points. The full table is in [the Briefing](Briefing.MD#what-you-earn).
 
-**Stop their supply:** destroy the shelter building in the base's load zone, and until a base repair nobody can load troops or crates there, and the enemy's helpers can't start there. It gives no points. If you take the base afterwards, your side has to repair it too.
+**Stop their supply:** destroy the shelter building in the base's load zone, and until a base repair nobody can load troops or crates there, and the enemy's helpers can't start there. When you then land safely, you get **250 points** and your side **§500**, whatever weapon you used. The last pilot to hit it gets the reward. The shelter of a neutral base or of your own side pays nothing, and AI, artillery and ground vehicles get nothing either. If you take the base afterwards, your side has to repair it too.
 
 **Shortcut:** 3 or fewer defenders surrender once 10 of your ground units and helicopters are in the circle.
 
@@ -516,7 +516,7 @@ State on 2 January 2027. The helper tests were flown in v22. Helpers are new, so
 | Tankers reaching their track | Refuelling from them |
 | Capture helicopters crossing the ridge and taking GJ21, although one crashed into the other | Their new landing places, and disappearing after they unload |
 | | The new air starts of helper planes, moving the drone, its target marks, and the deletion of used marks |
-| | The new AWACS tracks, destroying a CTLD shelter and repairing it, helpers starting elsewhere while it is down |
+| | The new AWACS tracks, destroying a CTLD shelter, its reward and its repair, helpers starting elsewhere while it is down |
 
 The steps for CTLD and the C-130J come from the mission's scripts, and the steps for cargo flights from DCS's own cargo guide for the CH-47F. They haven't been checked in this mission.
 

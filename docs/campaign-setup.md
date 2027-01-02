@@ -193,7 +193,7 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 - The tracks don't follow the front line when bases change hands.
 - Both are E-3As at 33,000 ft with the same orders. Both are immortal in the mission file, so nobody can shoot them down.
 
-**CTLD shelters.** Load `shelters.lua` after `awacs.lua`, before `loadzoneMarks.lua` and the CTLD script. Each `Loadzone ...` zone needs one static object of type `Shelter` inside it, which the mission has. When it is destroyed, CTLD loading stops there for both sides, and no helper starts there, until a base repair flight lands. A load zone without a shelter always works, and the log says so. The shelter of `Loadzone GJ21` moves with its zone, to x -149552, y 607712.
+**CTLD shelters.** Load `shelters.lua` after `awacs.lua`, before `loadzoneMarks.lua` and the CTLD script. Each `Loadzone ...` zone needs one static object of type `Shelter` inside it, which the mission has. When it is destroyed, CTLD loading stops there for both sides, and no helper starts there, until a base repair flight lands. The pilot who hit it last gets 250 points after landing if the enemy holds the base. `shelter` in `playerScoreConfig` changes the number, 0 switches it off. The money follows from `score2finance`: 2 for each point, so §500. A load zone without a shelter always works, and the log says so. The shelter of `Loadzone GJ21` moves with its zone, to x -149552, y 607712.
 
 **Bought helpers.** Load `helpers.lua` right after `startForce.lua`. It adds F10 > Buy Helpers, one menu for each side, because Tactical Commanders have no aircraft. An order needs a player of that side in a Tactical Commander slot. DCS doesn't tell who clicked, so while a commander is there the script can't refuse a pilot's click. A trigger zone named `helpersConfig` sets the prices, the same for both sides. A price of 0 takes a helper off the menu.
 
@@ -248,6 +248,6 @@ The scripts have only been run outside DCS, with `lua5.1 tests/run.lua`. Check t
 11. Does Batumi offer only the listed aircraft once a side holds it, the F-104G included, and is that still so after an F-16 or a C-130J has landed there and its pilot has left?
 12. After some units of an air defence site, a garrison and a FARP truck group are destroyed and the mission is saved and restarted, are exactly those units missing?
 13. On maps 2 and 4, does each AWACS stand on its track (search `dcs.log` for `awacs:`), answer on the radio and feed EWRS?
-14. Does destroying a shelter stop CTLD loading at that base within 10 seconds, and does a base repair bring the building back? `dcs.log` must have no `shelters: WARNING`. Is it still destroyed after a save and restart? Do helpers start at another base meanwhile?
+14. Does destroying a shelter stop CTLD loading at that base within 10 seconds, and does a base repair bring the building back? `dcs.log` must have no `shelters: WARNING`. Is it still destroyed after a save and restart? Do helpers start at another base meanwhile? Does the message with the 250 points appear, and does the landing pay them and §500? That needs DCS to report the hit on the building.
 
 To test another map, set `startMap` and rename the mission file. Saves are named after the mission, so a new name starts a new campaign (see step 6 for the exception).

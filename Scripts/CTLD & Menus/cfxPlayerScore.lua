@@ -1,5 +1,5 @@
 cfxPlayerScore = {}
-cfxPlayerScore.version = "5.6.0"
+cfxPlayerScore.version = "5.7.0"
 cfxPlayerScore.name = "cfxPlayerScore" -- compatibility with flag bangers
 cfxPlayerScore.firstSave = true -- to force overwrite 
 --[[-- VERSION HISTORY
@@ -28,6 +28,7 @@ cfxPlayerScore.firstSave = true -- to force overwrite
           - a kill that DCS reports twice scores once 
     5.5.0 - one landing award per flight 
           - landing message tells points, money and bank balance apart 
+    5.7.0 - reward for destroying an enemy CTLD shelter 
     5.6.0 - one landing report, with refund and safe return bonus 
           
     TODO: Kill event no longer invoked for map objetcs, attribute 
@@ -757,7 +758,26 @@ function cfxPlayerScore.isRepeatedKill(victim)
     return false 
 end
 
+-- CTLD shelters have a fixed reward, whatever the weapon. shelters.lua decides who 
+-- gets it, and processKill leaves them alone, so it can't be paid twice. 
+-- Returns the points and the money that follow on landing, nil if there is nothing 
+function cfxPlayerScore.rewardShelter(theUnit, playerName, shelterName)
+    local points = cfxPlayerScore.shelter
+    -- the pilot must still be in the aircraft they attacked with 
+    if points <= 0 or not Unit.isExist(theUnit) or cfxPlayerScore.unit2player[theUnit:getName()] ~= playerName then return end 
+    local before = cfxPlayerScore.currentEventUnit
+    cfxPlayerScore.currentEventUnit = theUnit -- isDeferred looks at it 
+    cfxPlayerScore.logKillForPlayer(playerName, { getTypeName = function() return "CTLD shelter" end })
+    cfxPlayerScore.updateScoreForPlayer(playerName, points, "KILL", nil)
+    cfxPlayerScore.currentEventUnit = before 
+    if killLog and killLog.awards then -- for the database 
+        killLog.awards[shelterName] = { points = points, count = 1, player = playerName, base = points, factor = 1, proposed = points }
+    end 
+    return points, points * cfxPlayerScore.score2finance 
+end
+
 function cfxPlayerScore.processKill(killer, victim, theEvent)
+    if shelters and shelters.zoneOf and shelters.zoneOf(victim) then return end 
     if cfxPlayerScore.isRepeatedKill(victim) then return end 
     if cfxPlayerScore.verbose then trigger.action.outText("+++PScr: enter process kill", 30) end 
     local killerName = killer:getPlayerName()
@@ -1453,6 +1473,7 @@ function cfxPlayerScore.readConfigZone(theZone)
     cfxPlayerScore.ship = theZone:getNumberFromZoneProperty("ship", 80)   
     cfxPlayerScore.train = theZone:getNumberFromZoneProperty( "train", 5)
     cfxPlayerScore.landing = theZone:getNumberFromZoneProperty("landing", 0) -- if > 0 then feat 
+    cfxPlayerScore.shelter = theZone:getNumberFromZoneProperty("shelter", 250) -- points for an enemy CTLD shelter, 0 = none 
     cfxPlayerScore.pkMod = theZone:getNumberFromZoneProperty( "pkMod", 1) -- factor for killing a player
     cfxPlayerScore.ffMod = theZone:getNumberFromZoneProperty( "ffMod", -2) -- factor for friendly fire 
     cfxPlayerScore.nMod = theZone:getNumberFromZoneProperty("nMod", 1) -- factor for neutral kill. Should be -100, defaults to 1

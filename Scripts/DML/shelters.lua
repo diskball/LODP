@@ -14,6 +14,10 @@ RULES
   - Of CTLD only loading stops. Unloading and building still work there, so a base can be supplied from others.
   - It doesn't matter who destroyed the shelter or who holds the base. It stays destroyed when the base
     changes hands, and the new owner can repair it.
+  - A pilot who destroys the shelter of a base the enemy holds gets the points set by "shelter" in
+    playerScoreConfig (250), and their side the money that always comes with points, both after a safe
+    landing. The weapon doesn't matter. The last one to hit it counts. Nothing for a neutral base or the
+    side's own, and nothing for AI or Tactical Commanders, who can't land.
   - Destroyed shelters are saved and stay destroyed after a restart. A new battle starts with all of them.
 --]]
 
@@ -21,6 +25,7 @@ shelters = {}
 shelters.version = "1.0.0"
 shelters.requiredLibs = { "dcsCommon", "cfxZones", "persistence", "campaign" }
 shelters.every = 10  -- seconds between two looks at the buildings
+shelters.hitWindow = 120 -- seconds after the last hit in which a loss still counts as caused by it
 shelters.grace = 20  -- seconds after the start or a repair in which a missing building is not a loss
 shelters.list = {}   -- [load zone name] = { data, country, base, name, seen, down, since }
 shelters.ctlds = {}  -- the CTLD of each side
@@ -95,11 +100,55 @@ function shelters.apply(zoneName)
     if loadzoneMarks and loadzoneMarks.show then loadzoneMarks.show(zoneName) end
 end
 
+--- The load zone whose shelter this object is, nil for anything else
+function shelters.zoneOf(object)
+    local ok, name = pcall(function() return object:getName() end)
+    if not ok or not name then return end
+    for zoneName, s in pairs(shelters.list) do if name == s.data.name or name == s.groupName then return zoneName, s end end
+end
+
+--- Remembers who hit a shelter last, and looks at it at once
+function shelters.hit(event)
+    if not event.target or not event.initiator then return end
+    local zoneName, s = shelters.zoneOf(event.target)
+    if not s or s.down then return end
+    local unit = event.initiator
+    local ok, player = pcall(function()
+        local category = unit:getGroup():getCategory()
+        return (category == Group.Category.AIRPLANE or category == Group.Category.HELICOPTER) and unit:getPlayerName()
+    end)
+    -- a kill reported without its pilot doesn't wipe out the hit
+    if ok and player then s.by = { unit = unit, player = player, side = unit:getCoalition(), t = timer.getTime() }
+    elseif event.id == world.event.S_EVENT_HIT then s.by = nil end
+    timer.scheduleFunction(shelters.check, zoneName, timer.getTime() + 1)
+end
+
+function shelters:onEvent(event)
+    if not event or (event.id ~= world.event.S_EVENT_HIT and event.id ~= world.event.S_EVENT_KILL) then return end
+    local ok, err = pcall(shelters.hit, event)
+    if not ok then log("WARNING - hit: " .. tostring(err)) end
+end
+
+local function reward(s)
+    local by = s.by
+    s.by = nil
+    if not by or timer.getTime() - by.t > shelters.hitWindow or not (cfxPlayerScore and cfxPlayerScore.rewardShelter) then return end
+    local holder = s.base.owner
+    if helpers and helpers.holder then holder = helpers.holder(s.base) end -- contested: who held it last
+    if holder ~= 3 - by.side then return end
+    local points, money = cfxPlayerScore.rewardShelter(by.unit, by.player, s.data.name)
+    if not points then return end
+    trigger.action.outTextForCoalition(by.side, by.player .. " destroyed the enemy's CTLD shelter at " .. s.base.name .. ": " .. points
+        .. " points for the pilot and §" .. money .. " for your side after a safe landing.", 30)
+end
+
 function shelters.lost(zoneName, s)
     s.down = true
     shelters.apply(zoneName)
     trigger.action.outText("The CTLD shelter at " .. s.base.name .. " was destroyed. Nobody can load troops or crates there, and no helpers start there, until a base repair flight has landed.", 30)
     log(zoneName .. " lost its shelter")
+    local ok, err = pcall(reward, s)
+    if not ok then log("WARNING - reward: " .. tostring(err)) end
 end
 
 --- For helpers: the load zone of this base if its shelter is gone
@@ -110,7 +159,8 @@ end
 function shelters.rebuild(zoneName)
     local s = shelters.list[zoneName]
     place(s, false)
-    s.down = false
+    s.down, s.by = false, nil
+    if killLog and killLog.dead then killLog.dead[s.data.name] = nil end -- it can be destroyed again
     shelters.apply(zoneName)
     trigger.action.outText("The CTLD shelter at " .. s.base.name .. " stands again. Troops and crates can be loaded and helpers can start there.", 30)
     log(zoneName .. " has its shelter back")
@@ -122,17 +172,19 @@ local function lostBefore(s)
     return saved and saved.isDead
 end
 
-function shelters.update(_, now)
-    for zoneName, s in pairs(shelters.list) do
-        if not s.down and now - s.since >= shelters.grace then
-            if building(s) then s.seen = true
-            elseif s.seen or lostBefore(s) then shelters.lost(zoneName, s)
-            elseif not s.warned then -- never seen: more likely a wrong name than a loss
-                s.warned = true
-                log("WARNING - DCS doesn't know " .. s.data.name .. " in " .. zoneName)
-            end
-        end
+function shelters.check(zoneName)
+    local s = shelters.list[zoneName]
+    if s.down or timer.getTime() - s.since < shelters.grace then return end
+    if building(s) then s.seen = true
+    elseif s.seen or lostBefore(s) then shelters.lost(zoneName, s)
+    elseif not s.warned then -- never seen: more likely a wrong name than a loss
+        s.warned = true
+        log("WARNING - DCS doesn't know " .. s.data.name .. " in " .. zoneName)
     end
+end
+
+function shelters.update(_, now)
+    for zoneName in pairs(shelters.list) do shelters.check(zoneName) end
     return now + shelters.every
 end
 
@@ -191,6 +243,7 @@ function shelters.start()
         if shelters.list[zoneName] then shelters.list[zoneName].down = true end
     end
     if persistence.active then persistence.registerModule("shelters", { persistData = shelters.saveData }) end
+    world.addEventHandler(shelters)
     timer.scheduleFunction(shelters.begin, {}, timer.getTime() + 5)
     return true
 end
