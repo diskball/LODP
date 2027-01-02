@@ -1,7 +1,8 @@
 --[[
 shelters.lua
 Each open base has a shelter building in its CTLD load zone. When it is destroyed, nobody can load
-troops or crates at that base until a base repair flight (helpers.lua) has landed there.
+troops or crates at that base until a base repair flight (helpers.lua) has landed there. Until then
+no bought helper starts or appears at that base either.
 
 LOAD ORDER: after campaign, before loadzoneMarks and CTLD. Without a campaign this script does nothing.
 
@@ -10,7 +11,7 @@ MISSION EDITOR SETUP
   A load zone without a shelter always works, and the log says so.
 
 RULES
-  - Only loading stops. Unloading and building still work there, so a base can be supplied from others.
+  - Of CTLD only loading stops. Unloading and building still work there, so a base can be supplied from others.
   - It doesn't matter who destroyed the shelter or who holds the base. It stays destroyed when the base
     changes hands, and the new owner can repair it.
   - Destroyed shelters are saved and stay destroyed after a restart. A new battle starts with all of them.
@@ -97,7 +98,7 @@ end
 function shelters.lost(zoneName, s)
     s.down = true
     shelters.apply(zoneName)
-    trigger.action.outText("The CTLD shelter at " .. s.base.name .. " was destroyed. Nobody can load troops or crates there until a base repair flight has landed.", 30)
+    trigger.action.outText("The CTLD shelter at " .. s.base.name .. " was destroyed. Nobody can load troops or crates there, and no helpers start there, until a base repair flight has landed.", 30)
     log(zoneName .. " lost its shelter")
 end
 
@@ -111,7 +112,7 @@ function shelters.rebuild(zoneName)
     place(s, false)
     s.down = false
     shelters.apply(zoneName)
-    trigger.action.outText("The CTLD shelter at " .. s.base.name .. " stands again. Troops and crates can be loaded there.", 30)
+    trigger.action.outText("The CTLD shelter at " .. s.base.name .. " stands again. Troops and crates can be loaded and helpers can start there.", 30)
     log(zoneName .. " has its shelter back")
 end
 

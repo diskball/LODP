@@ -1,6 +1,6 @@
 # LODP Guide
 
-How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v26**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
+How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v27**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
 
 **Find your part**
 
@@ -152,7 +152,7 @@ A base can't be taken while one enemy ground unit stands in its circle, which ha
 
 **What the weapon changes:** an unguided bomb or rocket pays 1.5 times the points on a tank, a gun 2 times on air defences. Precise weapons pay the normal points. The full table is in [the Briefing](Briefing.MD#what-you-earn).
 
-**Stop their supply:** destroy the shelter building in the base's load zone, and nobody can load troops or crates there until a base repair. It gives no points. If you take the base afterwards, your side has to repair it too.
+**Stop their supply:** destroy the shelter building in the base's load zone, and until a base repair nobody can load troops or crates there, and the enemy's helpers can't start there. It gives no points. If you take the base afterwards, your side has to repair it too.
 
 **Shortcut:** 3 or fewer defenders surrender once 10 of your ground units and helicopters are in the circle.
 
@@ -182,6 +182,8 @@ Your commander buys both tankers together. They stay for 60 minutes.
 
 1. **Buy.** F10 > Support and Upgrades > Buy CTLD Crates > Troops > Buy Infantry Group (50) > Complete Purchase. Do it once for each group.
 2. **Go to a load zone.** They are marked on the F10 map. Land inside, or hover at 4 to 15 m and almost standing still.
+   - The zone has a radius of 610 m, and loading works anywhere inside it. You don't have to be close to the shelter building, which can stand near the edge (579 m from the middle at Sochi, 546 m at Senaki).
+   - The building must still stand. If it was destroyed, load at another base until a base repair flight has landed.
 3. **Load.** F10 > CTLD > Manage Troops > Load troops > Troops > Infantry Group, then the number.
 4. **Check.** F10 > CTLD > List boarded cargo.
 5. **Fly** to the target. Ask for cover first.
@@ -190,7 +192,7 @@ Your commander buys both tankers together. They stay for 60 minutes.
    - At a **neutral** base, these transports may land.
 7. **Wait** for the message that your side has secured the zone. Leave the troops there, because they are your first defenders.
 
-> **Don't drop troops inside a load zone.** Troops unloaded there go back into stock with "Troops have returned to base!", even at an enemy or neutral base. Load zones have a radius of about 600 m, so use the rest of the 2 km circle.
+> **Don't drop troops inside a load zone.** Troops unloaded there go back into stock with "Troops have returned to base!", even at an enemy or neutral base. Load zones have a radius of 610 m, so use the rest of the 2 km circle.
 
 | Aircraft | Infantry groups at once |
 |---|---|
@@ -352,6 +354,16 @@ Every order works the same way:
 
 You can have one of each at a time. **Orders and status > Status** shows what is in use.
 
+### When a base has lost its CTLD shelter
+
+- **No helpers start or appear there** until a base repair flight has landed. The base where a helper starts counts, not the one it goes to.
+- **Recon, tankers, resupply, capture helicopters and the convoy** start at the next base that has its shelter. They may take longer. If there is none, the order is refused and costs nothing.
+- **The artillery battery** can't be bought at that base.
+- **Resupply and convoys can still go to that base**, because they start somewhere else.
+- **The drone** isn't affected, because it doesn't start at one of your bases.
+- **Base repair is always possible.** It prefers an airfield with a shelter, but can also start from one without. If your side holds no other airfield at all, the CH-47 starts in the air 15 km from the base, on the side away from the enemy.
+- **Helpers already bought carry on** when the shelter at their starting base is destroyed.
+
 ### Which helper, when
 
 | Helper | Price | Needs | Buy it when | Watch out |
@@ -472,7 +484,8 @@ Only this menu counts a Sunday. Test runs and restarts don't.
 | No points after landing | You left too early, or you weren't at a friendly base | Stay in the aircraft until the landing report appears |
 | Moved to spectators after landing | The base is hostile, closed, or neutral and your aircraft isn't a transport | Check the F10 map before you land |
 | "Out of stock" in the CTLD menu | Nobody bought it, or someone else took it | Buy it, wait a few seconds and open the menu again |
-| "The CTLD shelter at ... is destroyed." | Someone destroyed the building in the load zone | Load at another base, or ask your commander for a base repair flight |
+| "The CTLD shelter at ... is destroyed." | Someone destroyed the building in the load zone | Load at another base, or ask your commander for a base repair flight. Helpers don't start there either |
+| "The CTLD shelter is destroyed at every airfield it could start from." | No airfield of your side with a shelter is left for this helper | Order a base repair flight first. Nothing was paid |
 | "You are not close enough to a logistics zone!" | You're outside the load zone | Go to the "CTLD Load Zone" mark |
 | "Troops have returned to base!" | You unloaded inside a load zone | Load again and unload outside it |
 | "You cannot build in a loading area, Pilot!" | Crates can't be built in a load zone | Drop them somewhere else |
@@ -503,7 +516,7 @@ State on 2 January 2027. The helper tests were flown in v22. Helpers are new, so
 | Tankers reaching their track | Refuelling from them |
 | Capture helicopters crossing the ridge and taking GJ21, although one crashed into the other | Their new landing places, and disappearing after they unload |
 | | The new air starts of helper planes, moving the drone, its target marks, and the deletion of used marks |
-| | The new AWACS tracks, destroying a CTLD shelter and repairing it |
+| | The new AWACS tracks, destroying a CTLD shelter and repairing it, helpers starting elsewhere while it is down |
 
 The steps for CTLD and the C-130J come from the mission's scripts, and the steps for cargo flights from DCS's own cargo guide for the CH-47F. They haven't been checked in this mission.
 

@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v26**. Its numbers come from the mission file and its scripts. v26 has passed the script tests but hasn't been flown yet. Earlier versions have, and [section 13](#13-known-problems) says what was found.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v27**. Its numbers come from the mission file and its scripts. v27 has passed the script tests but hasn't been flown yet. Earlier versions have, and [section 13](#13-known-problems) says what was found.
 
 **New here?** The [Guide](Guide.MD) explains step by step how to fly, carry troops, command and buy helpers.
 
@@ -145,7 +145,7 @@ To drop troops at an enemy base, hover at 4 to 15 m inside the circle and unload
 | SA-10 sites | 2 per side | Near Anapa (Krymsk) and near Tbilisi |
 | AWACS | 1 per side | In the air from the start, both about 150 km from the front line as it is at the start of a battle. Nobody can shoot them down. Radio: Blue 305 MHz AM, Red 304 MHz AM |
 
-- **CTLD shelters can be destroyed.** Without its shelter, nobody can load troops or crates at that base. Unloading and building still work. The building stays destroyed after a restart and when the base changes hands. Whoever holds the base can bring it back with a base repair flight (section 10). Both sides get a message, and the load zone's map mark shows it. A new battle starts with all shelters.
+- **CTLD shelters can be destroyed.** Without its shelter, nobody can load troops or crates at that base, and no helpers start there (section 10). Unloading and building still work. The building stays destroyed after a restart and when the base changes hands. Whoever holds the base can bring it back with a base repair flight (section 10). Both sides get a message, and the load zone's map mark shows it. A new battle starts with all shelters.
 - **Losses last.** A destroyed unit is still gone next Sunday.
 - A base gets a fresh group only when the **other** side takes it. If the old owner takes it back after a contested or neutral spell, nothing new appears.
 - After you capture a FARP, deliver a **FARP Logistics** crate so helicopters can rearm and refuel.
@@ -344,6 +344,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers (
 3. **Orders and status** is open to everyone. It shows what is in use, switches the drone to the next target and fires the artillery.
 
 - **Planes start in the air**, recon and resupply near the closest airfield your side holds, and helicopters lift off from it. Nothing starts at a FARP. Base repair and resupply need a second airfield, and a resupply by plane can't come from Batumi, Gudauta or Nalchik while they are fought over.
+- **No helpers start or appear at a base without its CTLD shelter.** Flights and convoys come from the next base that has one, and an artillery battery can't be bought there. Resupply and convoys can still go to such a base, and helpers already bought carry on. A base repair is always possible: if no airfield with a shelter is left, it starts from one without, and if your side holds no other airfield, in the air 15 km behind the base.
 - **After unloading** a helicopter or resupply plane disappears after 30 seconds, and its landing place is free again.
 - **Protect them.** They can be shot down on the way, and there is no refund. The killer gets the usual points: 100 for a plane, 50 for a helicopter.
 - **No artillery** on home bases and free spawns.
@@ -417,7 +418,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 - **Ground force routes:** Red's light column has reached and taken Batumi. The other routes haven't been confirmed in DCS. A commander may meet a road that vehicles can't use.
 - **Helpers seen working in DCS (v22):** the commander rule, cancelling, prices, recon marks, tankers reaching their track, the drone with its laser, and a capture of GJ21.
-- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, the drone's target marks, new landing places, aircraft disappearing after unloading, AWACS tracks, destroyable CTLD shelters).
+- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, the drone's target marks, new landing places, aircraft disappearing after unloading, AWACS tracks, destroyable CTLD shelters and their effect on helpers).
 - **Contested bases and load zones:** the rules in section 3 come from the scripts and haven't been checked in DCS.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

@@ -2135,6 +2135,26 @@ test("base repair also rebuilds the shelter, at a home base too", function()
     eq(has(helpers.bases(true)), true, "home"); eq(has(helpers.bases()), false, "only for the repair")
 end)
 
+test("no helper starts or appears at a base without its shelter, but a repair always can", function()
+    local down = {}
+    local function world_without(...) helper_world(); down = {}; for _, n in ipairs({ ... }) do down[n] = true end
+        shelters = { damageAt = function(base) return down[base.name] and base.name or nil end, rebuild = function(n) down[n] = nil end } end
+    world_without("West3"); mark("recon", 2, 0, 400000)
+    holds(buy("recon"), "near West2", "recon from the next airfield"); holds(buy("capture", "FARP_3"), "at West2", "capture too")
+    holds(buy("battery", "West3"), "shelter at West3 is destroyed", "no guns"); eq(bank.acts.blue, 20000 - 300 - 1000, "nothing paid for them")
+    holds(buy("resupply", "West3"), "near West2", "weapons can still be brought there"); holds(buy("tankers"), "near West2", "tankers from outside")
+    world_without("West2"); holds(buy("tankers"), "near BlueHome", "tankers from the home base"); holds(buy("convoy", "West3"), "No road leads", "no convoy from there")
+    world_without("West2", "West3", "BlueHome"); mark("recon", 2, 0, 400000)
+    holds(buy("recon"), "at every airfield", "recon refused"); holds(buy("tankers"), "at every base", "tankers refused"); holds(buy("capture", "FARP_3"), "at every airfield", "capture refused"); eq(bank.acts.blue, 20000, "nothing paid")
+    holds(buy("repair", "West3"), "at West2", "the repair flies anyway"); M.run(6); local g, f = part(2, "repair"), helpers.active[2].repair
+    put(g, f.target.x, f.target.y, false); M.run(75); eq(down.West3, nil, "rebuilt"); mark("recon", 2, 0, 400000); holds(buy("recon"), "near West3", "helpers are back")
+    world_without("BlueHome"); campaign.zones[zone_of("West3")], campaign.zones[zone_of("West2")] = "closed", "closed" -- only the home base is left
+    holds(buy("repair", "BlueHome"), "in the air 15 km from BlueHome", "the last way"); M.run(6); g, f = part(2, "repair"), helpers.active[2].repair
+    local first = g.data.route.points[1]; eq(first.type, "Turning Point", "in the air"); eq(first.y, -15000, "behind the base"); eq(g.units[1].typeName, "CH-47D", "helicopter")
+    put(g, f.target.x, f.target.y, false); M.run(75); eq(down.BlueHome, nil, "rebuilt"); M.run(60)
+    helpers.findDamage = function() return { { text = "x", fix = function() end } } end
+    holds(buy("repair", "BlueHome"), "no other airfield", "not while the shelter stands"); shelters = nil
+end)
 test("a battery fires at the mark within its range and survives a restart", function()
     helper_world(); holds(buy("battery", "West3"), "howitzers stand at West3", "answer")
     local g = Group.getByName(startForce.groups[helpers.saved[2].battery.key].name); eq(#g.units, 4, "guns"); eq(g.units[1].typeName, "M-109", "type")

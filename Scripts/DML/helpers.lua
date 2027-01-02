@@ -20,6 +20,9 @@ RULES
     airfield their side holds. Planes start in the air, so nobody waits for taxiing: recon and
     resupply near that airfield (not one that offers only some aircraft), tankers near the free
     spawn or home base, the drone near the place in droneStart.
+  - No helper starts or appears at a base whose CTLD shelter is destroyed (shelters.lua). Flights and
+    convoys then come from the next base. Only a base repair may still start there if there is no
+    other way, so that a side can always get its shelters back.
   - A flight does its job only when it gets there. A lost one is not paid back.
   - Only a side with a player in a Tactical Commander slot can buy. Commanders have no aircraft
     and so no menu of their own: the menu belongs to the whole side. DCS doesn't tell who clicked,
@@ -90,6 +93,7 @@ helpers.takeoffWait = 420     -- a helicopter still on the ground after this man
 helpers.maxSlope = 5          -- degrees, steeper ground is not used for landings and howitzers
 helpers.maxHover = 150        -- metres above the ground from which a helicopter that can't set down unloads
 helpers.landingGap = 150      -- metres between the landing places of two helicopters
+helpers.rescueStart = 15000   -- metres from the base where a repair flight starts when the side has no other airfield
 helpers.groupGap = 60         -- seconds between the start of the first and the second one
 helpers.stayTime = 30         -- seconds after unloading until the aircraft is taken off the map
 helpers.unloadTime = 60       -- seconds on the ground before the cargo counts
@@ -147,14 +151,18 @@ function helpers.bases(homes) -- homes: with the two home bases
     return list
 end
 
+--- Without its CTLD shelter nothing starts at a base
+local function noShelter(theZone) return shelters and shelters.damageAt(theZone) ~= nil end
+
 --- The nearest airfield of this side from which such an aircraft can start, nil if there is none
-function helpers.findOrigin(side, to, craft, except)
+--- anyway: also one without its shelter
+function helpers.findOrigin(side, to, craft, except, anyway)
     local best, bestDist
     for theZone, state in pairs(campaign.zones) do
         if state ~= "closed" and theZone.campaignBase and theZone ~= except and theZone.owner == side and isAirfield(theZone) then
             local limited = state == "battle" and theZone:getStringFromZoneProperty("aircraftOnly", "") ~= ""
             local d = dist(vec2(theZone:getPoint()), to)
-            if (craft.helicopter or not limited) and (not best or d < bestDist) then best, bestDist = theZone, d end
+            if (craft.helicopter or not limited) and (anyway or not noShelter(theZone)) and (not best or d < bestDist) then best, bestDist = theZone, d end
         end
     end
     return best, bestDist
@@ -165,7 +173,7 @@ end
 function helpers.outsideBase(side, to)
     local best, bestDist
     for theZone, state in pairs(campaign.zones) do
-        if state == "fixed" and theZone.campaignBase and theZone.owner == side and isAirfield(theZone) then
+        if state == "fixed" and theZone.campaignBase and theZone.owner == side and isAirfield(theZone) and not noShelter(theZone) then
             local d = dist(vec2(theZone:getPoint()), to) + (campaign.homes[theZone] and 1e7 or 0)
             if not best or d < bestDist then best, bestDist = theZone, d end
         end
@@ -296,7 +304,7 @@ end
 function helpers.spawnPart(flight, part, inAir)
     local craft, side = helpers.aircraft[part.craft], flight.side
     local start = part.start or flight.home
-    inAir = inAir or not craft.helicopter
+    inAir = inAir or part.inAir or not craft.helicopter
     local first = waypoint({ x = start.x, y = start.y, alt = start.alt or land.getHeight(start) + (inAir and 200 or 0) }, craft, part.first and part.first())
     if not inAir then first.type, first.action, first.speed = "TakeOffGroundHot", "From Ground Area Hot", 0 end
     local points = { first }
@@ -706,7 +714,24 @@ local function liftOff(theZone, side)
     return helpers.clearSpot(theZone, side, (pad or theZone):getPoint(), pad and 300 or 900, { { x = 0, y = 0 }, { x = 50, y = 50 } })
 end
 
-local NO_FIELD = "Your side holds no airfield it could start from."
+--- Why a flight has no airfield to start from
+local function noField(side, to, craft, except)
+    if helpers.findOrigin(side, to, craft, except, true) then return "The CTLD shelter is destroyed at every airfield it could start from. Order a base repair first." end
+    return "Your side holds no " .. (except and "other " or "") .. "airfield it could start from."
+end
+
+--- The last way to repair a base: from behind it, as seen from the nearest enemy base
+local function rescuePoint(base, side)
+    local p, enemy, far = vec2(base:getPoint()), nil, nil
+    for theZone, state in pairs(campaign.zones) do
+        if state ~= "closed" and theZone.campaignBase and helpers.holder(theZone) == 3 - side then
+            local q = vec2(theZone:getPoint())
+            if not far or dist(p, q) < far then enemy, far = q, dist(p, q) end
+        end
+    end
+    if not far or far < 1 then return { x = p.x, y = p.y + helpers.rescueStart } end
+    return { x = p.x + (p.x - enemy.x) / far * helpers.rescueStart, y = p.y + (p.y - enemy.y) / far * helpers.rescueStart }
+end
 --- When it gets to its target, by its own route
 local function arrival(flight)
     local part = flight.parts[1]
@@ -776,7 +801,7 @@ end
 function helpers.launch.recon(kind, side, price, point)
     local craft = helpers.aircraft.recon
     local origin = helpers.findOrigin(side, point, craft)
-    if not origin then return nil, NO_FIELD end
+    if not origin then return nil, noField(side, point, craft) end
     local flight = newFlight(kind, side, price, point, vec2(origin:getPoint()), "near " .. origin.name)
     local part = { craft = "recon", name = partName(side, "Recon"), points = {}, start = airStart(vec2(origin:getPoint()), "recon") }
     local route, height = helpers.findRoute(part.start, point, craft)
@@ -862,7 +887,7 @@ local function tacanHz(channel) return (channel < 64 and 1088 + channel - 1 or 1
 function helpers.launch.tankers(kind, side, price)
     local centre, along = helpers.tankerTrack(side)
     local origin = helpers.outsideBase(side, centre)
-    if not origin then return nil, NO_FIELD end
+    if not origin then return nil, "The CTLD shelter is destroyed at every base they could start from. Order a base repair first." end
     local flight = newFlight(kind, side, price, centre, vec2(origin:getPoint()), "near " .. origin.name)
     flight.minutes = helpers.tankerMinutes
     local a, b = trackEnds(centre, along)
@@ -899,16 +924,21 @@ end
 
 --- Flights that land at a base and unload, count aircraft one after the other. deliver(unit)
 --- does the job of one of them and returns the message
-local function cargoFlight(kind, side, price, base, id, title, count, deliver)
-    local craft = helpers.aircraft[id]
-    local origin = helpers.findOrigin(side, vec2(base:getPoint()), craft, base)
-    if not origin then return nil, "Your side holds no other airfield it could start from." end
+local function cargoFlight(kind, side, price, base, id, title, count, deliver, anyway)
+    local craft, to, rescue = helpers.aircraft[id], vec2(base:getPoint()), nil
+    local origin = helpers.findOrigin(side, to, craft, base)
+    if not origin and anyway then
+        origin = helpers.findOrigin(side, to, craft, base, true)
+        rescue = not origin and noShelter(base) and rescuePoint(base, side)
+    end
+    if not origin and not rescue then return nil, noField(side, to, craft, base) end
     local targets = craft.helicopter and helpers.landingPoints(base, side, count) or { vec2(campaign.airbases[base]:getPoint()) }
-    local flight = newFlight(kind, side, price, targets[1], craft.helicopter and liftOff(origin, side) or vec2(origin:getPoint()), (craft.helicopter and "at " or "near ") .. origin.name)
+    local flight = newFlight(kind, side, price, targets[1], rescue or craft.helicopter and liftOff(origin, side) or vec2(origin:getPoint()),
+        rescue and "in the air " .. helpers.rescueStart / 1000 .. " km from " .. base.name or (craft.helicopter and "at " or "near ") .. origin.name)
     flight.base, flight.deliver = base, deliver
     for n, target in ipairs(targets) do
         local home = { x = flight.home.x + (n - 1) * 50, y = flight.home.y + (n - 1) * 50 }
-        local part = { craft = id, name = partName(side, title), points = {}, target = target, delay = (n - 1) * helpers.groupGap,
+        local part = { craft = id, name = partName(side, title), points = {}, target = target, delay = (n - 1) * helpers.groupGap, inAir = rescue and true,
             start = craft.helicopter and home or airStart(home, id) }
         local route, height = helpers.findRoute(part.start, target, craft)
         if not craft.helicopter then part.start.alt = height + part.start.up end
@@ -996,7 +1026,7 @@ function helpers.launch.repair(kind, side, price, base)
             if not ok then env.error("helpers: repair: " .. tostring(err)) end
         end
         return "Repaired at " .. base.name .. ": " .. damageText(now) .. "."
-    end)
+    end, true)
     return flight, flight and text .. "\nIt replaces: " .. damageText(damage) .. "." or text
 end
 
@@ -1056,7 +1086,7 @@ end
 function helpers.launch.convoy(kind, side, price, base)
     local to, from = vec2(base:getPoint()), {}
     for theZone, state in pairs(campaign.zones) do
-        if state ~= "closed" and theZone.campaignBase and theZone ~= base and theZone.owner == side then
+        if state ~= "closed" and theZone.campaignBase and theZone ~= base and theZone.owner == side and not noShelter(theZone) then
             from[#from + 1] = { zone = theZone, d = dist(vec2(theZone:getPoint()), to) }
         end
     end
@@ -1078,7 +1108,7 @@ function helpers.launch.convoy(kind, side, price, base)
             return nil, "DCS could not place the vehicles."
         end
     end
-    return nil, "No road leads to " .. base.name .. " from another base of your side."
+    return nil, "No road leads to " .. base.name .. " from another base of your side that has its CTLD shelter."
 end
 
 function helpers.startConvoy(side)
@@ -1165,6 +1195,7 @@ function helpers.problem(kind, side, base, target)
     if kind.place == "own" and helpers.holder(base) ~= side then return "Your side doesn't hold " .. base.name .. "." end
     if kind.place == "neutral" and base.owner ~= 0 then return base.name .. " isn't neutral." end
     if (kind.id == "battery" or kind.id == "convoy") and base.owner == 3 then return base.name .. " is contested." end
+    if kind.id == "battery" and noShelter(base) then return "The CTLD shelter at " .. base.name .. " is destroyed. Order a base repair first." end
 end
 
 local function label(kind, base) return kind.name .. (base and ", " .. base.name or "") .. ", §" .. kind.price end
