@@ -21,6 +21,8 @@ This is a sophisticated multiplayer mission framework designed for cooperative t
 
 Rules, maps, airframes, weapon prices and warehouse stock for players: [Briefing.MD](Briefing.MD).
 
+Step-by-step tutorials for pilots, transport crews and commanders: [Guide.MD](Guide.MD).
+
 ## Getting Started
 
 ### Mission File

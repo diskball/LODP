@@ -1,6 +1,8 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v24**. Its numbers come from the mission file and its scripts. v24 has passed the script tests but hasn't been flown yet.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v24**. Its numbers come from the mission file and its scripts. v24 has passed the script tests but hasn't been flown yet. Earlier versions have, and [section 13](#13-known-problems) says what was found.
+
+**New here?** The [Guide](Guide.MD) explains step by step how to fly, carry troops, command and buy helpers.
 
 **In short**
 
@@ -124,11 +126,11 @@ The rules apply within 3 km of an airfield or FARP. Breaking them moves you to s
 | Base | Spawn | Land |
 |---|---|---|
 | Your own | yes | yes |
-| Contested | yes | yes |
-| Neutral | no | only Mi-24P, UH-1H, UH-60L, CH-47F and C-130J |
+| Contested | no slots while it's contested | yes |
+| Neutral | no | only Mi-8, Mi-24P, UH-1H, UH-60L, CH-47F and C-130J |
 | Enemy or closed | no | no |
 
-To drop troops at an enemy base, hover at 4 to 15 m inside the circle and unload from the F10 menu. A landing there can move you to spectators.
+To drop troops at an enemy base, hover at 4 to 15 m inside the circle and unload from the F10 menu. A landing there can move you to spectators. Stay out of the base's CTLD load zone (about 600 m around its mark), even at an enemy or neutral base: troops unloaded inside it go back into stock.
 
 ---
 
@@ -140,7 +142,7 @@ To drop troops at an enemy base, hover at 4 to 15 m inside the circle and unload
 | Garrison | 10: 3 BMP-3, 3 T-55, 4 vehicles | Where the map tables say so |
 | FARP trucks | 4: fuel truck, supply truck and 2 light vehicles | Every FARP with an owner at the start of a battle. GJ21 has none while neutral |
 | SA-10 sites | 2 per side | Near Anapa (Krymsk) and near Tbilisi |
-| AWACS | 1 per side | In the air from the start |
+| AWACS | 1 per side | In the air from the start. Radio: Blue 305 MHz AM, Red 304 MHz AM |
 
 - **Losses last.** A destroyed unit is still gone next Sunday.
 - A base gets a fresh group only when the **other** side takes it. If the old owner takes it back after a contested or neutral spell, nothing new appears.
@@ -296,7 +298,7 @@ Starting amounts of **each weapon type at each base**:
 | Bombs | 400 | 200 | 80 |
 | Rockets | 4,000 | 2,000 | 800 |
 | Fuel tanks, pods and racks | 1,000 | 1,000 | 1,000 |
-| Aircraft and fuel | unlimited | unlimited (Batumi, Gudauta, Nalchik and FARPs: only the types in section 2) | unlimited |
+| Aircraft and fuel | unlimited | unlimited (Batumi, Gudauta, Nalchik and FARPs: only the types in sections 2 and 6) | unlimited |
 
 Campaign airfields: Maykop, Sochi, Gudauta, Sukhumi, Batumi, Senaki, Mineralnye Vody, Nalchik, Mozdok and Beslan.
 
@@ -322,7 +324,7 @@ Each side starts with **§20,000**. It pays for ground units (section 11) and he
 
 ### Helpers
 
-Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**, one of each at a time. **Only Tactical Commanders buy them**, and a side with nobody in a commander slot can't buy any. That slot needs the Combined Arms module.
+Each side can buy the same helpers at the same prices with **F10 > Buy Helpers (commanders only)**, one of each at a time. **Only Tactical Commanders buy them**, and a side with nobody in a commander slot can't buy any. That slot needs the Combined Arms module.
 
 | Helper | Price | What it does |
 |---|---|---|
@@ -352,6 +354,11 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers**
 | Drone at an enemy base, map 3 | Near Gudauta, about 20 to 30 min | Near Kutaisi, about 15 to 25 min |
 | Repair of your MOB, map 3 | Sochi to Sukhumi, 117 km, about 35 min | Nalchik to Senaki, 193 km over the main ridge, about 55 min |
 
+| Tanker | Blue | Red |
+|---|---|---|
+| Boom (KC-135) | 261 MHz AM, TACAN 61Y | 251 MHz AM, TACAN 51Y |
+| Basket (KC-135 MPRS) | 262 MHz AM, TACAN 62Y | 252 MHz AM, TACAN 52Y |
+
 ---
 
 ## 11. Ground units and transport
@@ -373,8 +380,8 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 | SA-19 | §350 | 1 | SA-10 | §8,000 | 4 |
 
 1. Land at a load zone, load troops or crates from the F10 menu. Cargo travels inside the aircraft, not on a sling.
-2. Fly to the target. Unload by landing or by hovering at 4 to 15 m.
-3. Troops are ready at once. For crates, choose **Build** nearby, within 2 km. Building takes 30 seconds and doesn't work inside a load zone.
+2. Fly to the target. Unload by landing or by hovering at 4 to 15 m, outside any load zone. Troops unloaded inside one go back into stock. The C-130J can also drop its cargo from 165 to 2,000 m above ground, slower than 150 kt.
+3. Troops are ready at once. MANPADS teams are called **Anti-Air** in the CTLD menu. For crates, choose **Build** nearby, within 2 km. Building takes 30 seconds and doesn't work inside a load zone.
 
 | Aircraft | Troops | Crates |
 |---|---|---|
@@ -394,7 +401,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 | Campaign Status | Active map, bases held, countdown, Sunday and deadline |
 | Zone Status Report | Owner of each zone |
 | Support and Upgrades | Budget, your score, buying ground units |
-| Buy Helpers | Drone, recon, tankers, resupply, repair, convoy, artillery and capture helicopters. Only commanders buy; everyone can cancel, see the status and give orders to the drone and the artillery |
+| Buy Helpers (commanders only) | Drone, recon, tankers, resupply, repair, convoy, artillery and capture helicopters. Only commanders buy; everyone can cancel, see the status and give orders to the drone and the artillery |
 | CTLD | Loading, unloading and building |
 | Armament | Price of the current loadout |
 | EWRS | Radar picture and bogey dope |
@@ -406,10 +413,10 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 ## 13. Known problems
 
-Found by reading the scripts, not in flight:
-
-- **Ground force routes** haven't been tried in DCS. A commander may meet a road that vehicles can't use.
-- **Helpers:** the drone, the recon flight and a capture of GJ21 have worked in DCS in v22. The planes' new starts in the air, the new landing places, weapons resupply, base repair and the real reach of the howitzers still need a test.
+- **Ground force routes:** Red's light column has reached and taken Batumi. The other routes haven't been confirmed in DCS. A commander may meet a road that vehicles can't use.
+- **Helpers seen working in DCS (v22):** the commander rule, cancelling, prices, recon marks, tankers reaching their track, the drone with its laser, and a capture of GJ21.
+- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, new landing places, aircraft disappearing after unloading).
+- **Contested bases and load zones:** the rules in section 3 come from the scripts and haven't been checked in DCS.
 - **Blue's F-16C template slot** has no password yet, so players can probably pick it.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)
