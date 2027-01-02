@@ -1,5 +1,5 @@
 cfxOwnedZones = {}
-cfxOwnedZones.version = "2.5.4"
+cfxOwnedZones.version = "2.6.0"
 cfxOwnedZones.verbose = false 
 cfxOwnedZones.announcer = true 
 cfxOwnedZones.name = "cfxOwnedZones" 
@@ -71,6 +71,11 @@ cfxOwnedZones.name = "cfxOwnedZones"
         units present is kept by its current owner instead of going neutral.
         Previously the no-units case always flipped a zone to neutral, ignoring
         numKeep. Zones with numKeep >= 1 are unchanged.
+2.6.0 - campaign.lua support: a win needs every airbase and FARP on the active map,
+        ends the battle and freezes the zones
+      - late-activated groups no longer count as present in a zone
+      - surrender: a few troops facing a large enemy force in the same zone give up
+        (surrenderMax, surrenderEnemies)
 
 --]]--
 cfxOwnedZones.requiredLibs = {
@@ -88,6 +93,8 @@ cfxOwnedZones.blueVictoryTimer = nil -- timer for blue victory countdown
 cfxOwnedZones.redVictoryTimer = nil -- timer for red victory countdown
 cfxOwnedZones.restoreHold = 30 -- seconds after a restore in which zones keep their saved owner
 cfxOwnedZones.victoryCountdown = 300 -- seconds (5 minutes default) 
+cfxOwnedZones.frozen = false -- true once a campaign map is won: owners no longer change
+cfxOwnedZones.baseWord = "MOB" -- what a win needs, for messages
 
 -- *** EXTENTDS ZONES *** --
  
@@ -122,28 +129,11 @@ function cfxOwnedZones.side2name(theSide)
 end
 
 function cfxOwnedZones.displayZoneStatus()
-	local redCount = 0
-	local blueCount = 0
-	local neutralCount = 0
-	local contestedCount = 0
-	
-	for idx, theZone in pairs(cfxOwnedZones.zones) do
-		if theZone.owner == 1 then redCount = redCount + 1
-		elseif theZone.owner == 2 then blueCount = blueCount + 1
-		elseif theZone.owner == 3 then contestedCount = contestedCount + 1
-		else neutralCount = neutralCount + 1
-		end
-	end
-	
-	local total = redCount + blueCount + neutralCount + contestedCount
-	local statusMsg = "ZONE CONTROL: "
-		.. "RED " .. redCount
-		.. " | BLUE " .. blueCount
-		.. " | CONTESTED " .. contestedCount
-		.. " | NEUTRAL " .. neutralCount
-		.. " (of " .. total .. ")"
-	
-	trigger.action.outText(statusMsg, 20)
+	-- in a campaign only what counts for the win, like Campaign Status
+	local lists = cfxOwnedZones.zonesByOwner(campaign and campaign.active and true or nil)
+	trigger.action.outText("ZONE CONTROL: RED " .. #lists[1] .. " | BLUE " .. #lists[2]
+		.. " | CONTESTED " .. #lists[3] .. " | NEUTRAL " .. #lists[0]
+		.. " (of " .. (#lists[0] + #lists[1] + #lists[2] + #lists[3]) .. ")", 20)
 end
 
 -- After a win, the next mission start ignores the save: zones, money, units and
@@ -157,9 +147,32 @@ function cfxOwnedZones.startFreshNextTime()
 	trigger.action.outText("The next mission starts with a fresh map.", 60)
 end
 
+-- Tells everyone how long is left before side wins, unless the countdown was stopped
+function cfxOwnedZones.remindVictory(side, timerName, left)
+	local id = cfxOwnedZones[timerName]
+	timer.scheduleFunction(function()
+		if cfxOwnedZones[timerName] ~= id then return end
+		trigger.action.outText("*** " .. cfxOwnedZones.side2name(side) .. " wins in " .. math.floor(left / 60) .. ":"
+			.. string.format("%02d", left % 60) .. " unless " .. cfxOwnedZones.side2name(3 - side) .. " takes back a "
+			.. cfxOwnedZones.baseWord .. "! ***", 15)
+	end, {}, timer.getTime() + cfxOwnedZones.victoryCountdown - left)
+end
+
+function cfxOwnedZones.startCountdown(side)
+	local timerName = side == 2 and "blueVictoryTimer" or "redVictoryTimer"
+	local check = side == 2 and cfxOwnedZones.checkBlueVictory or cfxOwnedZones.checkRedVictory
+	cfxOwnedZones.victoryAt = timer.getTime() + cfxOwnedZones.victoryCountdown
+	cfxOwnedZones[timerName] = timer.scheduleFunction(check, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+	for _, left in ipairs({ 180, 60, 30 }) do
+		if left < cfxOwnedZones.victoryCountdown then cfxOwnedZones.remindVictory(side, timerName, left) end
+	end
+end
+
 function cfxOwnedZones.checkBlueVictory()
 	-- Called after victory countdown expires
-	if cfxOwnedZones.sideOwnsMOBs(2) then
+	if cfxOwnedZones.sideOwnsMOBs(2) and campaign and campaign.active then
+		campaign.mapWon(2)
+	elseif cfxOwnedZones.sideOwnsMOBs(2) then
 		-- BLUE still holds all MOBs - VICTORY!
 		local victoryMsg = "========================================\n"
 		victoryMsg = victoryMsg .. "                                        \n"
@@ -180,7 +193,9 @@ end
 
 function cfxOwnedZones.checkRedVictory()
 	-- Called after victory countdown expires
-	if cfxOwnedZones.sideOwnsMOBs(1) then
+	if cfxOwnedZones.sideOwnsMOBs(1) and campaign and campaign.active then
+		campaign.mapWon(1)
+	elseif cfxOwnedZones.sideOwnsMOBs(1) then
 		-- RED still holds all MOBs - VICTORY!
 		local victoryMsg = "========================================\n"
 		victoryMsg = victoryMsg .. "                                        \n"
@@ -199,40 +214,46 @@ function cfxOwnedZones.checkRedVictory()
 	cfxOwnedZones.redVictoryTimer = nil
 end
 
-function cfxOwnedZones.showZoneStatusForCoalition(coa)
-	local myZones = {}
-	local neutralZones = {}
-	local contestedZones = {}
-	local enemyZones = {}
-	
-	for idx, theZone in pairs(cfxOwnedZones.zones) do
-		if theZone.owner == coa then
-			table.insert(myZones, theZone.name)
-		elseif theZone.owner == 0 then
-			table.insert(neutralZones, theZone.name)
-		elseif theZone.owner == 3 then
-			table.insert(contestedZones, theZone.name)
-		else
-			table.insert(enemyZones, theZone.name)
+-- Names of the zones per owner, each list sorted. counting: only zones that count for a map
+-- win (true) or only the others (false); nil takes them all.
+function cfxOwnedZones.zonesByOwner(counting)
+	local lists = { [0] = {}, [1] = {}, [2] = {}, [3] = {} }
+	for _, theZone in pairs(cfxOwnedZones.zones) do
+		local counts = campaign and campaign.active and campaign.countsForWin(theZone) or false
+		if counting == nil or counting == counts then
+			table.insert(lists[theZone.owner] or lists[0], theZone.name)
 		end
 	end
-	
+	for _, list in pairs(lists) do table.sort(list) end
+	return lists
+end
+
+-- The side whose victory countdown is running and the seconds left, or nil
+function cfxOwnedZones.countdownLeft()
+	local side = cfxOwnedZones.blueVictoryTimer and 2 or cfxOwnedZones.redVictoryTimer and 1
+	if side then return side, math.max(0, math.ceil(cfxOwnedZones.victoryAt - timer.getTime())) end
+end
+
+function cfxOwnedZones.showZoneStatusForCoalition(coa)
+	local function describe(lists)
+		local msg = ""
+		for _, entry in ipairs({ { "OURS", coa }, { "ENEMY", 3 - coa }, { "CONTESTED", 3 }, { "NEUTRAL", 0 } }) do
+			local names = lists[entry[2]]
+			if #names > 0 or entry[2] == 1 or entry[2] == 2 then
+				msg = msg .. "\n" .. entry[1] .. " (" .. #names .. "): " .. table.concat(names, ", ")
+			end
+		end
+		return msg
+	end
+
 	local msg = "ZONE STATUS REPORT\n====================\n"
-	if #myZones > 0 then
-		msg = msg .. "\nOUR ZONES (" .. #myZones .. "):\n- " .. table.concat(myZones, "\n- ") .. "\n"
+	if campaign and campaign.active then
+		msg = msg .. "\nBases and FARPs to hold for the win:" .. describe(cfxOwnedZones.zonesByOwner(true))
+			.. "\n\nOther zones, which don't count for the win:" .. describe(cfxOwnedZones.zonesByOwner(false))
 	else
-		msg = msg .. "\nOUR ZONES (0)\n"
+		msg = msg .. describe(cfxOwnedZones.zonesByOwner())
 	end
-	
-	if #contestedZones > 0 then
-		msg = msg .. "\nCONTESTED ZONES (" .. #contestedZones .. "):\n- " .. table.concat(contestedZones, "\n- ") .. "\n"
-	end
-	
-	if #neutralZones > 0 then
-		msg = msg .. "\nNEUTRAL ZONES (" .. #neutralZones .. "):\n- " .. table.concat(neutralZones, "\n- ") .. "\n"
-	end
-	
-	trigger.action.outTextForCoalition(coa, msg, 20)
+	trigger.action.outTextForCoalition(coa, msg, 30)
 end
 
 function cfxOwnedZones.conqTemplate(aZone, newOwner, lastOwner) 
@@ -253,6 +274,7 @@ end
 function cfxOwnedZones.verifyNeutralAirports()
 	-- Ensures that neutral zones always have their airports deactivated for both coalitions
 	-- This is called periodically to maintain consistency and prevent slot access during neutral state
+	if campaign and campaign.active then return end -- campaign.lua sets the airbases itself
 	for idx, theZone in pairs(cfxOwnedZones.zones) do
 		if (theZone.owner == 0 or theZone.owner == 3) and theZone.controlsAirport and theZone.controlsAirport ~= "none" then
 			-- This zone is neutral or contested - verify airport is deactivated
@@ -517,7 +539,7 @@ function cfxOwnedZones.zoneConquered(aZone, theSide, formerOwner) -- 0 = neutral
 	-- update map
 	
 	-- CUSTOM: Handle airport control based on zone ownership
-	if aZone.controlsAirport and aZone.controlsAirport ~= "none" then
+	if aZone.controlsAirport and aZone.controlsAirport ~= "none" and not (campaign and campaign.active) then
 		local airportName = aZone.controlsAirport
 		local status, err = pcall(function()
 			local airport = AIRBASE:FindByName(airportName)
@@ -549,11 +571,21 @@ function cfxOwnedZones.zoneConquered(aZone, theSide, formerOwner) -- 0 = neutral
 
 end
 
+function cfxOwnedZones.activeGroups(groups)
+	local active = {}
+	for _, aGroup in pairs(groups) do 
+		local theUnit = Group.isExist(aGroup) and dcsCommon.getGroupUnit(aGroup)
+		if theUnit and theUnit:isActive() then table.insert(active, aGroup) end 
+	end
+	return active 
+end
+
 function cfxOwnedZones.update()
 	-- to speed this up we might only want to check the first unit 
 	-- in group, and if inside, count the entire group as inside 
 	-- new. unit counting update 
 	cfxOwnedZones.updateSchedule = timer.scheduleFunction(cfxOwnedZones.update, {}, timer.getTime() + 1/cfxOwnedZones.ups)
+	if cfxOwnedZones.frozen then return end
 	if cfxOwnedZones.holdUntil and timer.getTime() < cfxOwnedZones.holdUntil then return end 
 	-- iterate all groups and their units to count how many 
 	-- units are in each zone, also count how many zones each side has
@@ -587,6 +619,12 @@ function cfxOwnedZones.update()
 	if cfxOwnedZones.fixWingCap then 
 		allBlue = dcsCommon.combineTables(allBlue, coalition.getGroups(2, Group.Category.AIRPLANE)) 
 	end
+	
+	-- late-activated groups are in these lists too, but not on the map yet 
+	allRed = cfxOwnedZones.activeGroups(allRed)
+	allBlue = cfxOwnedZones.activeGroups(allBlue)
+	
+	local surrenderUnits = nil -- collected once per update, and only if a zone needs it
 	
 	-- WARNING: we only proc ownedZones, NOT airfield nor FARP or other
 	for idz, theZone in pairs(cfxOwnedZones.zones) do 
@@ -707,6 +745,13 @@ function cfxOwnedZones.update()
 			-- zone has master owner, no counting done 
 		end 
 		
+		-- a few troops facing a large force give up 
+		local gaveUp = nil 
+		if cfxOwnedZones.mightSurrender(theZone) then 
+			surrenderUnits = surrenderUnits or cfxOwnedZones.collectSurrenderUnits()
+			gaveUp = cfxOwnedZones.checkSurrender(theZone, surrenderUnits)
+		end
+		
 		if theZone.unbeatable then -- Parker Lewis can't lose. Neither this zone.
 			newOwner = lastOwner 
 		end
@@ -719,7 +764,7 @@ function cfxOwnedZones.update()
 			newOwner = theZone:getCoalition() -- theZone.masterOwner.owner
 		elseif theZone.numRed < 1 and theZone.numBlue < 1 then
 			-- NO UNITS HERE
-			if (lastOwner == 1 or lastOwner == 2) and theZone.numKeep <= 0 then
+			if (lastOwner == 1 or lastOwner == 2) and lastOwner ~= gaveUp and theZone.numKeep <= 0 then
 				-- numKeep == 0: an owned zone is held even with no units present
 				newOwner = lastOwner
 			else
@@ -803,15 +848,15 @@ function cfxOwnedZones.update()
 			local seconds = cfxOwnedZones.victoryCountdown % 60
 			local timeStr = minutes .. ":" .. string.format("%02d", seconds)
 			local mobTotal = 0
-			for _ in pairs(cfxOwnedZones.mobZones or {}) do mobTotal = mobTotal + 1 end
-			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " MOBs" or "ALL ZONES"
+			for _ in pairs(cfxOwnedZones.winZones or {}) do mobTotal = mobTotal + 1 end
+			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " " .. cfxOwnedZones.baseWord .. "s" or "ALL ZONES"
 
 			local warningMsg = "========================================\n"
 			warningMsg = warningMsg .. "   BLUEFORCE TOTAL DOMINATION!\n"
 			warningMsg = warningMsg .. "========================================\n\n"
 			warningMsg = warningMsg .. mobLabel .. " HAVE BEEN CAPTURED!\n\n"
 			warningMsg = warningMsg .. "REDFORCE - YOU HAVE " .. timeStr .. " TO RESPOND!\n\n"
-			warningMsg = warningMsg .. "Recapture a MOB or eliminate enemy forces\n"
+			warningMsg = warningMsg .. "Recapture a " .. cfxOwnedZones.baseWord .. " or eliminate enemy forces\n"
 			warningMsg = warningMsg .. "to prevent total defeat!\n\n"
 			warningMsg = warningMsg .. "*** FAILURE TO ACT WILL RESULT IN DEFEAT! ***"
 
@@ -819,7 +864,7 @@ function cfxOwnedZones.update()
 			trigger.action.outSound(cfxOwnedZones.allCapturedSound)
 
 			-- Start victory countdown timer
-			cfxOwnedZones.blueVictoryTimer = timer.scheduleFunction(cfxOwnedZones.checkBlueVictory, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+			cfxOwnedZones.startCountdown(2)
 
 			-- Also trigger flag if configured
 			if cfxOwnedZones.allBlue then
@@ -837,15 +882,15 @@ function cfxOwnedZones.update()
 			local seconds = cfxOwnedZones.victoryCountdown % 60
 			local timeStr = minutes .. ":" .. string.format("%02d", seconds)
 			local mobTotal = 0
-			for _ in pairs(cfxOwnedZones.mobZones or {}) do mobTotal = mobTotal + 1 end
-			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " MOBs" or "ALL ZONES"
+			for _ in pairs(cfxOwnedZones.winZones or {}) do mobTotal = mobTotal + 1 end
+			local mobLabel = mobTotal > 0 and "ALL " .. mobTotal .. " " .. cfxOwnedZones.baseWord .. "s" or "ALL ZONES"
 
 			local warningMsg = "========================================\n"
 			warningMsg = warningMsg .. "   REDFORCE TOTAL DOMINATION!\n"
 			warningMsg = warningMsg .. "========================================\n\n"
 			warningMsg = warningMsg .. mobLabel .. " HAVE BEEN CAPTURED!\n\n"
 			warningMsg = warningMsg .. "BLUEFORCE - YOU HAVE " .. timeStr .. " TO RESPOND!\n\n"
-			warningMsg = warningMsg .. "Recapture a MOB or eliminate enemy forces\n"
+			warningMsg = warningMsg .. "Recapture a " .. cfxOwnedZones.baseWord .. " or eliminate enemy forces\n"
 			warningMsg = warningMsg .. "to prevent total defeat!\n\n"
 			warningMsg = warningMsg .. "*** FAILURE TO ACT WILL RESULT IN DEFEAT! ***"
 
@@ -853,7 +898,7 @@ function cfxOwnedZones.update()
 			trigger.action.outSound(cfxOwnedZones.allCapturedSound)
 
 			-- Start victory countdown timer
-			cfxOwnedZones.redVictoryTimer = timer.scheduleFunction(cfxOwnedZones.checkRedVictory, {}, timer.getTime() + cfxOwnedZones.victoryCountdown)
+			cfxOwnedZones.startCountdown(1)
 
 			-- Also trigger flag if configured
 			if cfxOwnedZones.allRed then
@@ -869,7 +914,7 @@ function cfxOwnedZones.update()
 		if cfxOwnedZones.blueVictoryTimer then
 			timer.removeFunction(cfxOwnedZones.blueVictoryTimer)
 			cfxOwnedZones.blueVictoryTimer = nil
-			trigger.action.outText("*** REDFORCE has retaken a MOB! BLUEFORCE victory countdown CANCELLED! ***", 20)
+			trigger.action.outText("*** REDFORCE has retaken a " .. cfxOwnedZones.baseWord .. "! BLUEFORCE victory countdown CANCELLED! ***", 20)
 		end
 	end
 	if cfxOwnedZones.hasAllRed and not cfxOwnedZones.sideOwnsMOBs(1) then
@@ -877,7 +922,7 @@ function cfxOwnedZones.update()
 		if cfxOwnedZones.redVictoryTimer then
 			timer.removeFunction(cfxOwnedZones.redVictoryTimer)
 			cfxOwnedZones.redVictoryTimer = nil
-			trigger.action.outText("*** BLUEFORCE has retaken a MOB! REDFORCE victory countdown CANCELLED! ***", 20)
+			trigger.action.outText("*** BLUEFORCE has retaken a " .. cfxOwnedZones.baseWord .. "! REDFORCE victory countdown CANCELLED! ***", 20)
 		end
 	end
 	
@@ -894,10 +939,77 @@ function cfxOwnedZones.sideOwnsAll(theSide, useAllManaged)
 	return true
 end
 
--- Victory check: only MOB zones must be captured.
+--
+-- S U R R E N D E R 
+--
+
+-- Cheap first look: does either side have few enough units here?
+function cfxOwnedZones.mightSurrender(theZone)
+	if theZone.unbeatable or theZone.masterOwner then return false end 
+	if theZone.zoneType == "" then return false end -- factories
+	local limit = cfxOwnedZones.surrenderMax
+	return (theZone.numRed > 0 and theZone.numRed <= limit)
+		or (theZone.numBlue > 0 and theZone.numBlue <= limit)
+end
+
+-- All ground units and helicopters, by side. Late-activated groups are not there yet. 
+function cfxOwnedZones.collectSurrenderUnits()
+	local all = {{}, {}}
+	for side = 1, 2 do 
+		for _, cat in ipairs({Group.Category.GROUND, Group.Category.HELICOPTER}) do 
+			for _, aGroup in pairs(coalition.getGroups(side, cat) or {}) do 
+				for _, theUnit in pairs(aGroup:getUnits() or {}) do 
+					if theUnit:isActive() and theUnit:getLife() >= 1 then 
+						table.insert(all[side], {unit = theUnit, ground = cat == Group.Category.GROUND})
+					end
+				end
+			end
+		end
+	end
+	return all 
+end
+
+-- If at most surrenderMax units of one side share the zone with at least
+-- surrenderEnemies of the other, the ground units among them are removed.
+-- Returns the side that gave up, or nil. Vehicles driven by a player stay.
+function cfxOwnedZones.checkSurrender(theZone, allUnits)
+	local inside = {{}, {}}
+	for side = 1, 2 do 
+		for _, entry in ipairs(allUnits[side]) do 
+			-- units that surrendered in another zone during this update are gone 
+			if entry.unit:isExist() and theZone:unitInZone(entry.unit) then 
+				table.insert(inside[side], entry)
+			end
+		end
+	end
+	for side = 1, 2 do 
+		local few, many = #inside[side], #inside[3 - side]
+		if few > 0 and few <= cfxOwnedZones.surrenderMax and many >= cfxOwnedZones.surrenderEnemies and many > few then 
+			local removed = 0
+			for _, entry in ipairs(inside[side]) do 
+				if entry.ground and not entry.unit:getPlayerName() then 
+					entry.unit:destroy()
+					removed = removed + 1
+				end
+			end
+			if removed > 0 then 
+				trigger.action.outText(cfxOwnedZones.side2name(side) .. " troops at " .. theZone.name
+					.. " have surrendered: " .. few .. " against " .. many .. ".", 30)
+				if side == 1 then theZone.numRed = math.max(0, theZone.numRed - removed)
+				else theZone.numBlue = math.max(0, theZone.numBlue - removed) end
+				return side 
+			end
+		end
+	end
+	return nil 
+end
+
+-- Victory check: only the zones in winZones must be captured. Those are the MOBs, or
+-- in a campaign every airbase and FARP on the active map.
 -- Falls back to sideOwnsAll if no MOBs are configured (backwards-compatible).
 function cfxOwnedZones.sideOwnsMOBs(theSide)
-	local mobs = cfxOwnedZones.mobZones
+	local mobs = cfxOwnedZones.winZones
+	if campaign and campaign.active and not next(mobs) then return false end
 	if not mobs or next(mobs) == nil then
 		return cfxOwnedZones.sideOwnsAll(theSide)
 	end
@@ -1156,17 +1268,20 @@ function cfxOwnedZones.readConfigZone(theZone)
 		cfxOwnedZones.totalOwnedZones = theZone:getStringFromZoneProperty("totalZones#", "*<cfxnone>")
 	end
 	cfxOwnedZones.freshAfterWin = theZone:getBoolFromZoneProperty("freshAfterWin", true)
+	-- surrender: at most this many units give up against at least that many enemies. 0 turns it off 
+	cfxOwnedZones.surrenderMax = theZone:getNumberFromZoneProperty("surrenderMax", 3)
+	cfxOwnedZones.surrenderEnemies = theZone:getNumberFromZoneProperty("surrenderEnemies", 10)
 	cfxOwnedZones.restoreHold = theZone:getNumberFromZoneProperty("restoreHold", cfxOwnedZones.restoreHold)
 	-- numKeep, numCap, fastEval, easyContest
 	cfxOwnedZones.numCap = theZone:getNumberFromZoneProperty("numCap", 3) -- minimal number of units required to cap zone (increased to 3 to prevent accidental single-unit captures)
 	cfxOwnedZones.numKeep = theZone:getNumberFromZoneProperty("numKeep", 1) -- minimum units needed to keep an already-owned zone
 	cfxOwnedZones.fastEval = theZone:getBoolFromZoneProperty("fastEval", true)
 	cfxOwnedZones.easyContest = theZone:getBoolFromZoneProperty("easyContest", false)
-	-- winSound, loseSound 
-	cfxOwnedZones.winSound = theZone:getStringFromZoneProperty("winSound", "Quest Snare 3.wav")
-	cfxOwnedZones.loseSound = theZone:getStringFromZoneProperty("loseSound", "Death BRASS.wav")
-	cfxOwnedZones.allCapturedSound = theZone:getStringFromZoneProperty("allCapturedSound", "Quest Snare 3.wav")
-	cfxOwnedZones.victorySound = theZone:getStringFromZoneProperty("victorySound", "Quest Snare 3.wav")
+	-- winSound, loseSound: files that are in the mission 
+	cfxOwnedZones.winSound = theZone:getStringFromZoneProperty("winSound", "Radio squelch.ogg")
+	cfxOwnedZones.loseSound = theZone:getStringFromZoneProperty("loseSound", "warning.ogg")
+	cfxOwnedZones.allCapturedSound = theZone:getStringFromZoneProperty("allCapturedSound", "warning.ogg")
+	cfxOwnedZones.victorySound = theZone:getStringFromZoneProperty("victorySound", "Fight Is On.ogg")
 	
 	-- Victory countdown configuration (in seconds)
 	cfxOwnedZones.victoryCountdown = theZone:getNumberFromZoneProperty("victoryCountdown", 300) -- default 5 minutes (300 seconds)
@@ -1241,6 +1356,14 @@ function cfxOwnedZones.init()
 			cfxOwnedZones.mobZones[aZone] = aZone
 		end
 	end
+	cfxOwnedZones.winZones = cfxOwnedZones.mobZones
+	if campaign and campaign.active then
+		cfxOwnedZones.baseWord = "base"
+		cfxOwnedZones.winZones = {}
+		for _, aZone in pairs(cfxOwnedZones.zones) do
+			if campaign.countsForWin(aZone) then cfxOwnedZones.winZones[aZone] = aZone end
+		end
+	end
 	local mobCount = 0
 	for _ in pairs(cfxOwnedZones.mobZones) do mobCount = mobCount + 1 end
 	if mobCount > 0 then
@@ -1278,6 +1401,7 @@ function cfxOwnedZones.init()
 		timer.scheduleFunction(cfxOwnedZones.verifyNeutralAirports, {}, timer.getTime() + 5)
 	end
 	
+	if campaign and campaign.active then campaign.ownersReady() end
 	cfxOwnedZones.initialized = true
 	trigger.action.outText("+++owdZ: Scheduling update timer...", 30)
 	cfxOwnedZones.updateSchedule = timer.scheduleFunction(cfxOwnedZones.update, {}, timer.getTime() + 1/cfxOwnedZones.ups)
@@ -1317,7 +1441,7 @@ end
 	- Simplified update() logic for clearer state transitions
 	- Added announcement when one coalition captures ALL zones
 	- Added reset mechanism to allow re-announcing if zones are lost and recaptured
-	- Added allCapturedSound configuration option (default: "Quest Snare 3.wav")
+	- Added allCapturedSound configuration option (default: "warning.ogg")
 	- Removed debug message showing individual zone ownership changes
 	- Added comprehensive zone status display showing zone names and their owners
 	- Zone status summary displays whenever any zone changes ownership
@@ -1346,11 +1470,13 @@ end
 	
 	CONFIGURATION OPTIONS (in ownedZonesConfig zone):
 	- victoryCountdown = number of seconds before victory (default: 300)
-	- victorySound = sound file to play on victory (default: "Quest Snare 3.wav")
-	- allCapturedSound = sound when all zones captured (default: "Quest Snare 3.wav")
+	- victorySound = sound file to play on victory (default: "Fight Is On.ogg")
+	- allCapturedSound = sound when all zones captured (default: "warning.ogg")
 	- fastEval = true for performance, false for accuracy (default: true)
 	- numCap = minimum units needed to capture a zone (default: 3 to prevent accidental captures)
 	- numKeep = minimum units needed to keep a zone you already own (default: 1)
+	- surrenderMax = at most this many units surrender (default: 3, 0 = never)
+	- surrenderEnemies = enemy ground units and helicopters in the zone that make them surrender (default: 10)
 	
 	EXAMPLE: numCap=4, numKeep=1
 	- Need 4 units to capture an enemy/neutral zone

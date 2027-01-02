@@ -17,6 +17,12 @@ This is a sophisticated multiplayer mission framework designed for cooperative t
 - **Automated Commander System** — Pathfinding and group automation with road/off-road routing
 - **MOB Defences** — AI garrison groups spawn at Main Operating Bases on capture
 
+## Briefing
+
+Rules, maps, airframes, weapon prices and warehouse stock for players: [Briefing.MD](Briefing.MD).
+
+Step-by-step tutorials for pilots, transport crews and commanders: [Guide.MD](Guide.MD).
+
 ## Getting Started
 
 ### Mission File
@@ -32,6 +38,8 @@ For mission editing and scripting:
 3. Repack the folder back into `LODP_DML_2_0_Bubble.miz` (ZIP format)
 4. Load the mission in DCS World to test
 
+`tools/mission/add_campaign.py` writes the campaign mission from the 2.0 mission file and the scripts in this repo ([setup](docs/campaign-setup.md)). Mission files stay out of the repo.
+
 See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development guidance.
 
 ## Architecture
@@ -39,7 +47,7 @@ See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for detailed development g
 Scripts load in this order at mission start:
 
 ```
-dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → income
+dcsCommon → cfxZones → killPoints → killLog → persistence → campaign → startForce → helpers → awacs → shelters → cfxMX → bank → cfxOwnedZones → income
 → unitPersistence → commander → cfxBaseEnforcer → bankPenalties → armamentCost
 → mobDefences → loadzoneMarks → Moose → mist → cfxScoreTable → cfxPlayerScore
 → CTLD & Menus (refactored) → baseGarrison → spawn-GC → EWRS → sws
@@ -57,10 +65,16 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 | `income.lua` | DML | Territory-based income generation |
 | `commander.lua` | DML | Group automation & pathfinding |
 | `persistence.lua` | DML | Save/load callbacks & version checking |
+| `campaign.lua` | DML | Active map, open and closed zones, moving the front |
 | `unitPersistence.lua` | DML | Unit position/state restoration |
 | `cfxBaseEnforcer.lua` | DML | Kicks players who spawn/land at enemy bases |
 | `bankPenalties.lua` | DML | Safe-landing bank bonus; base-violation penalties |
 | `armamentCost.lua` | DML | Sortie fees (aircraft + weapons) charged at takeoff |
+| `startForce.lua` | DML | Starting ground force for Tactical Commanders, map 3 |
+| `helpers.lua` | DML | Helpers bought with coalition money: drone, recon, tankers, resupply, base repair, convoy, artillery, capture helicopters |
+| `awacs.lua` | DML | Puts both AWACS on the tracks of the active map |
+| `shelters.lua` | DML | Stops CTLD loading at a base while its shelter is destroyed |
+| `killLog.lua`, `killPoints.lua` | DML | Kill events for the [kill database](docs/kill-database.md) |
 | `mobDefences.lua` | DML | Spawns AI defence groups at MOB zones |
 | `loadzoneMarks.lua` | DML | F10 map marks for CTLD loadzones |
 | `spawn-GC.lua` | DML | F10 map mark commands (`explode`, `spawn-<Group>`) |
@@ -76,19 +90,20 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 ### Territory Control
 - Circular and polygonal zones support ownership tracking
 - Contested zones when both coalitions have units present
-- Victory conditions: hold all 6 MOBs for 5 minutes
+- Campaign over five maps: hold every airbase and FARP on the active map for 5 minutes to move the front ([setup](docs/campaign-setup.md))
+- Small forces surrender when a large enemy force shares their base
 - Dynamic zone visualization with F10 map smoke markers
 
 ### Dual Economy System
 
 **Coalition Bank (§)** — shared funds for the whole team:
-- Starting balance: §10,000 per side
+- Starting balance: §20,000 per side
 - Income generated every 30 minutes from controlled zones and factories
 - Used to purchase CTLD units (troops, vehicles, SAMs)
 - §10 bonus deposited when a friendly fixed-wing lands safely at a friendly base
 
 **Player Score (pts)** — individual currency per pilot:
-- Starting score: 200 pts per player (configurable via `playerScoreConfig` zone)
+- Starting score: 2,000 pts per player (configurable via `playerScoreConfig` zone)
 - Kill rewards accumulate during a sortie and post on safe landing
 - §2 per score point is also deposited into the coalition bank on landing
 - Spent on sortie costs (aircraft fee + weapon costs) at every takeoff
@@ -98,17 +113,17 @@ dcsCommon → cfxZones → persistence → cfxMX → bank → cfxOwnedZones → 
 - **Weapon costs**: charged per weapon loaded; unused weapons on the rails are refunded on landing
 - **90-second warning**: if score is insufficient on takeoff, land and reduce loadout to cancel; stay airborne and you're moved to spectators
 - **F10 Menu → Armament → Check Loadout Cost**: previews your full sortie cost before takeoff
-- Main Bases (Anapa for RED, Tbilisi for BLUE) are always free to take off from
+- Main Bases (Anapa for BLUE, Tbilisi for RED) and forward bases are always free to take off from
 
 ### Kill Rewards
 - Air kills during a sortie are held as *pending* score until safe landing
 - Ground/ship kills from Combined Arms score immediately
-- Fratricide applies a ×−5 multiplier to the killer's personal score
+- Fratricide applies a ×−2 multiplier to the killer's personal score
 - Aircraft loss (crash/eject/death): no extra score penalty; the forfeited aircraft and weapon fees are the consequence
 
 ### MOB Defences
 - AI defence groups spawn at each MOB zone on mission start
-- Groups respawn when a MOB changes ownership
+- Losses are saved. A fresh group comes only when the other side takes the MOB
 
 ### Persistence
 - Automatic save/load of mission state across server restarts
@@ -153,4 +168,4 @@ See [AGENTS.md](AGENTS.md) for detailed configuration patterns and zone property
 
 ---
 
-*Version: LODP DML 2.0 • Last updated: June 2026*
+*Version: LODP DML 2.0 • Last updated: January 2027*

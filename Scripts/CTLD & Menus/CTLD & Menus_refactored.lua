@@ -102,28 +102,16 @@ local CHOPPER_CONFIG = {
 local TRUCK_CONFIG = {
 }
 
-local LOAD_ZONES = {
-    "Loadzone Batumi",
-    "Loadzone GH02",
-    "Loadzone Sukhumi",
-    "Loadzone FH66",
-    "Loadzone Sochi",
-    "Loadzone EJ44",
-    "Loadzone KQ73",
-    "Loadzone FH08",
-    "Loadzone GJ35",
-    "Loadzone EJ08",
-    "Loadzone EJ58",
-    "Loadzone FK72",
-    "Loadzone Maykop",
-    "Loadzone GH30",
-    "Loadzone KM56",
-    "Loadzone Mozdok",
-    "Loadzone Nalchik",
-    "Loadzone Krymsk",
-    "Loadzone Senaki",
-    "Loadzone Tbilisi-Lockini",
-}
+-- Every "Loadzone ..." trigger zone. In a campaign, only those on open bases.
+local LOAD_ZONES = {}
+if campaign and campaign.active then
+    LOAD_ZONES = campaign.openLoadzones()
+else
+    for _, zone in pairs(cfxZones.zones) do
+        if zone.name:sub(1, 9) == "Loadzone " then table.insert(LOAD_ZONES, zone.name) end
+    end
+    table.sort(LOAD_ZONES)
+end
 
 -- ==================
 -- CTLD SETUP
@@ -178,14 +166,11 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     if lfs then
         ctldInstance.saveinterval = 1800
         local missionName = dcsCommon.getMissionName()
-        if not missionName or missionName == "" then
-            missionName = "LODP"  -- the server blocked the mission name lookup
-            env.warning("CTLD: mission name not available, saving under 'LODP'")
-        end
         ctldInstance.filename = (coalitionSide == coalition.side.RED) and (missionName .. "_ctld_red.csv") or (missionName .. "_ctld_blue.csv")
-        ctldInstance.filepath = lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves\\"
+        local mainDir = persistence and persistence.mainDir or (lfs.writedir() .. "Missions\\") -- serverDir in persistenceConfig
+        ctldInstance.filepath = mainDir .. missionName .. "_CTLD_Saves\\"
         -- Moose does not create the folder, and stops saving after one failed save.
-        for _, dir in ipairs({ lfs.writedir() .. "Missions", lfs.writedir() .. "Missions\\" .. missionName .. "_CTLD_Saves" }) do
+        for _, dir in ipairs({ (mainDir:gsub("\\$", "")), mainDir .. missionName .. "_CTLD_Saves" }) do
             if not lfs.attributes(dir) then
                 local made, mkErr = lfs.mkdir(dir)
                 if not made then
@@ -193,10 +178,25 @@ local function configureCTLD(coalitionSide, cargoPrefix)
                 end
             end
         end
-        -- CTLD keeps its units in its own file, so clear it when the map starts over.
-        if persistence and persistence.startedFresh then
-            local file = io.open(ctldInstance.filepath .. ctldInstance.filename, "wb")
-            if file then file:close() end
+        -- CTLD keeps its units in its own file, so clear it when the map starts over or changes.
+        if persistence and (persistence.startedFresh or persistence.newBattle) then
+            local path, keep = ctldInstance.filepath .. ctldInstance.filename, {}
+            local old = campaign and campaign.active and not persistence.startedFresh and io.open(path, "rb")
+            if old then -- after a map win, units at the side's own home base stay; crates do not
+                for line in old:lines() do
+                    local name, x, z = line:match("^([^,]*),([^,]*),[^,]*,([^,]*),")
+                    x, z = tonumber(x), tonumber(z)
+                    if #keep == 0 or (x and z and name ~= "STATIC" and campaign.isAtHome(coalitionSide, x, z)) then
+                        keep[#keep + 1] = line .. "\n" -- the first line is the header
+                    end
+                end
+                old:close()
+            end
+            local file = io.open(path, "wb")
+            if file then
+                file:write(table.concat(keep))
+                file:close()
+            end
         end
     end
 
@@ -219,6 +219,7 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     for _, zoneName in ipairs(LOAD_ZONES) do
         ctldInstance:AddCTLDZone(zoneName, CTLD.CargoZoneType.LOAD, SMOKECOLOR.Blue, true, true)
     end
+    if shelters then shelters.addCTLD(ctldInstance) end -- no loading where the shelter is destroyed
 
     for _, chop in ipairs(CHOPPER_CONFIG) do
         ctldInstance:SetUnitCapabilities(chop.type, chop.crates, chop.troops, chop.maxCrates, chop.maxTroops, chop
@@ -242,6 +243,19 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     )
 
     ctldInstance:__Start(5)
+
+    -- "Save Mission" and the end of a Sunday save CTLD units too, not only the half-hourly save.
+    if lfs and persistence and persistence.active then
+        local started = timer.getTime()
+        persistence.registerModule(coalitionSide == coalition.side.RED and "ctldRed" or "ctldBlue", { persistData = function()
+            if timer.getTime() < started + 60 then return end -- the old units are not loaded yet
+            local plan = ctldInstance.__Save
+            ctldInstance.__Save = function() end -- Moose would plan one more series of saves each time
+            local ok, err = pcall(ctldInstance.onafterSave, ctldInstance, "", "", "", ctldInstance.filepath, ctldInstance.filename)
+            ctldInstance.__Save = plan
+            if not ok then env.error("CTLD: cannot save: " .. tostring(err)) end
+        end })
+    end
 
 
     return ctldInstance

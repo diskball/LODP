@@ -22,6 +22,19 @@
 loadzoneMarks = {}
 loadzoneMarks.version  = "1.0.0"
 loadzoneMarks.markIdBase = 55000  -- starting mark ID
+loadzoneMarks.marks = {}          -- [zone name] = mark ID
+
+--- Place the mark of a load zone, or place it again when its shelter is lost or repaired (shelters.lua)
+function loadzoneMarks.show(name, newId)
+    local id, dcsZone = loadzoneMarks.marks[name], trigger.misc.getZone(name)
+    if not dcsZone or not (id or newId) then return end -- not marked yet: addMarks will do it
+    if id then trigger.action.removeMark(id) end
+    id = newId or dcsCommon.numberUUID()
+    loadzoneMarks.marks[name] = id
+    local label = "CTLD Load Zone\n" .. name
+    if shelters and shelters.isDown(name) then label = label .. "\nSHELTER DESTROYED: no loading until a base repair" end
+    trigger.action.markToAll(id, label, { x = dcsZone.point.x, y = 0, z = dcsZone.point.z }, true, "")
+end
 
 local function addMarks()
     if not cfxZones or not cfxZones.zones then
@@ -32,17 +45,18 @@ local function addMarks()
     local markId = loadzoneMarks.markIdBase
     local count  = 0
 
+    local open = nil -- in a campaign, only load zones on open bases get a mark
+    if campaign and campaign.active then
+        open = {}
+        for _, name in ipairs(campaign.openLoadzones()) do open[name] = true end
+    end
+
     for _, zone in pairs(cfxZones.zones) do
         local name = zone.name
         -- Match any zone whose name begins with "Loadzone " (9 characters)
-        if name and string.sub(name, 1, 9) == "Loadzone " then
-            local dcsZone = trigger.misc.getZone(name)
-            if dcsZone then
-                local pos   = { x = dcsZone.point.x, y = 0, z = dcsZone.point.z }
-                local label = "CTLD Load Zone\n" .. name
-
-                trigger.action.markToAll(markId, label, pos, true, "")
-
+        if name and string.sub(name, 1, 9) == "Loadzone " and (not open or open[name]) then
+            if trigger.misc.getZone(name) then
+                loadzoneMarks.show(name, markId)
                 markId = markId + 1
                 count  = count  + 1
             end

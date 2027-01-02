@@ -1,5 +1,5 @@
 bankPenalties = {}
-bankPenalties.version = "1.3.0"
+bankPenalties.version = "1.3.1"
 bankPenalties.requiredLibs = {
 	"dcsCommon",
 	"cfxZones",
@@ -165,12 +165,12 @@ function bankPenalties.penalizeUnit(unit, reason)
 	if successBank then
 		local balanceSuccess, newBalance = bank.getBalance(playerData.coaName)
 		local balanceStr = balanceSuccess and tostring(newBalance) or "unknown"
-		local msg = "⚠️ Penalty! " .. playerData.playerName .. " [" .. playerData.displayName .. "] "
+		local msg = "Penalty! " .. playerData.playerName .. " [" .. playerData.displayName .. "] "
 			.. (reason or "violated base rules") .. ". "
 			.. string.upper(playerData.coaName) .. " lost §" .. penaltyAmt .. " (Balance: §" .. balanceStr .. ")"
 		trigger.action.outTextForCoalition(coaId, msg, 15)
 	else
-		trigger.action.outTextForCoalition(coaId, "❌ Penalty system error: could not charge penalty", 15)
+		trigger.action.outTextForCoalition(coaId, "Penalty system error: could not charge penalty", 15)
 	end
 	if bankPenalties.verbose then
 		trigger.action.outText("[DEBUG] bankPenalties.penalizeUnit: penalized " .. uName .. " for: " .. (reason or "?"), 10)
@@ -273,10 +273,13 @@ function bankPenalties.eventHandler:onEvent(event)
 							
 							local bonusAmt = 10
 							local successBank = bank.addFunds(playerData.coaName, bonusAmt)
-							if successBank then
+							if successBank and cfxPlayerScore and cfxPlayerScore.addToLandingReport then
+								-- one message tells everything about the landing
+								cfxPlayerScore.addToLandingReport(playerData.playerName, unitCoa, "bonus", bonusAmt)
+							elseif successBank then
 								local balanceSuccess, newBalance = bank.getBalance(playerData.coaName)
 								local balanceStr = balanceSuccess and tostring(newBalance) or "unknown"
-								local msg = "🛬 Safe Return! " .. playerData.playerName .. " [" .. playerData.displayName .. "] landed safely at a friendly base. " .. string.upper(playerData.coaName) .. " received a bonus of §" .. bonusAmt .. " (Balance: §" .. balanceStr .. ")"
+								local msg = "Safe Return! " .. playerData.playerName .. " [" .. playerData.displayName .. "] landed safely at a friendly base. " .. string.upper(playerData.coaName) .. " received a bonus of §" .. bonusAmt .. " (Balance: §" .. balanceStr .. ")"
 								local coaId = (playerData.coaName == "red") and 1 or 2
 								trigger.action.outTextForCoalition(coaId, msg, 15)
 							end

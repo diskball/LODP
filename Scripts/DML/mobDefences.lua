@@ -23,17 +23,18 @@ BEHAVIOUR:
 - On start: spawns the owning coalition's defence group at a randomly-chosen
   defence zone for each MOB, based on the MOB's CONFIGURED starting owner
   (captured before the ownership update loop can mutate it).
+- In a campaign, forward bases get the same groups for the side that uses them.
 - On capture: when a MOB is taken by a coalition (owner becomes RED or BLUE),
   the old defence group is removed and the new owner's group is spawned at a
   freshly-chosen random defence zone.
 - Neutral (0) and contested (3) transitions are IGNORED so we never destroy a
   coalition's own defences mid-fight or during the start-up settle tick.
-- These groups are NOT registered with persistence; they are always recreated
-  fresh at mission start.
+- Losses are saved. After a restart only the surviving units come back, at the same
+  place. Fresh groups come with a new owner and with a new battle.
 --]]
 
 mobDefences = {}
-mobDefences.version = "1.2.0"
+mobDefences.version = "1.4.0"
 mobDefences.requiredLibs = { "dcsCommon", "cfxZones", "cfxOwnedZones" }
 
 mobDefences.blueTemplate = "BLUE_MOB_DEFENCES"
@@ -45,6 +46,8 @@ mobDefences.zonePrefix   = "MOB_DEFENCES_"
 mobDefences.activeGroups = {}
 -- { [mobZoneName] = 1|2 } -- the coalition we currently have defences for
 mobDefences.activeOwner = {}
+-- { [mobZoneName] = { x, y } } -- where that group was placed
+mobDefences.places = {}
 -- { [mobZoneName] = { "MOB_DEFENCES_X_1", "MOB_DEFENCES_X_2" } }
 mobDefences.defenceZones = {}
 
@@ -54,7 +57,7 @@ mobDefences.defenceZones = {}
 -- -----------------------------------------------------------------------
 function mobDefences.buildDefenceZoneMap()
     local found = 0
-    for _, mobZone in pairs(cfxOwnedZones.mobZones) do
+    for _, mobZone in ipairs(mobDefences.bases) do
         local mobName = mobZone.name
         local list = {}
         for i = 1, 2 do
@@ -88,6 +91,7 @@ function mobDefences.destroyGroup(mobName)
     local grp = mobDefences.activeGroups[mobName]
     mobDefences.activeGroups[mobName] = nil
     mobDefences.activeOwner[mobName] = nil
+    mobDefences.places[mobName] = nil
     if grp and grp:IsAlive() then
         grp:Destroy()
     end
@@ -112,20 +116,27 @@ function mobDefences.spawnFor(mobName, owner)
         return
     end
 
-    local pos = chosenZone:getPoint()
+    -- The middle of the defence zone, or near it if a unit would stand on a runway or parking spot
+    local pos = dcsCommon.findClearPoint(template, cfxZones.getZoneByName(mobName), chosenZone:getPoint(), 100, true)
+    mobDefences.spawnAt(mobName, owner, pos)
+end
+
+function mobDefences.spawnAt(mobName, owner, pos)
+    local template = (owner == 1) and mobDefences.redTemplate or mobDefences.blueTemplate
     local safeName = mobName:gsub("[%s%-]+", "_")
     local alias = template .. "_" .. safeName .. "_" .. tostring(math.random(10000, 99999))
 
     local grp
     local ok, err = pcall(function()
         local sp = SPAWN:NewWithAlias(template, alias)
-        grp = sp:SpawnFromVec2({ x = pos.x, y = pos.z })
+        grp = sp:SpawnFromVec2(pos)
     end)
 
     if ok and grp then
         mobDefences.activeGroups[mobName] = grp
         mobDefences.activeOwner[mobName] = owner
-        env.info("mobDefences: spawned '" .. alias .. "' at '" .. chosenName .. "' for MOB " .. mobName)
+        mobDefences.places[mobName] = { x = pos.x, y = pos.y }
+        env.info("mobDefences: spawned '" .. alias .. "' for MOB " .. mobName)
     else
         env.info("mobDefences: spawn FAILED for MOB " .. mobName
             .. " (template '" .. template .. "'): " .. tostring(err))
@@ -145,14 +156,33 @@ function mobDefences.onZoneConquered(aZone, newOwner, lastOwner)
     if newOwner ~= 1 and newOwner ~= 2 then return end
 
     local mobName = aZone.name
-    -- Already holding defences for this coalition and they are alive? Nothing to do.
-    if mobDefences.activeOwner[mobName] == newOwner then
-        local grp = mobDefences.activeGroups[mobName]
-        if grp and grp:IsAlive() then return end
-    end
+    -- Back to the side that had it before: no new defences, even if the old ones are lost
+    if mobDefences.activeOwner[mobName] == newOwner then return end
 
     mobDefences.destroyGroup(mobName)
     mobDefences.spawnFor(mobName, newOwner)
+end
+
+-- -----------------------------------------------------------------------
+-- Saving: what is left of each group. No units left: destroyed, and it stays so.
+-- -----------------------------------------------------------------------
+function mobDefences.saveData()
+    local saved = {}
+    for mobName, owner in pairs(mobDefences.activeOwner) do
+        local place = mobDefences.places[mobName]
+        saved[mobName] = { side = owner, x = place.x, y = place.y,
+            units = dcsCommon.unitsLeft(mobDefences.activeGroups[mobName]) }
+    end
+    return saved
+end
+
+function mobDefences.restore(mobName, entry)
+    if entry.units ~= "" then
+        mobDefences.spawnAt(mobName, entry.side, { x = entry.x, y = entry.y })
+        if mobDefences.activeGroups[mobName] then dcsCommon.keepUnits(mobDefences.activeGroups[mobName], entry.units) end
+    else
+        mobDefences.activeOwner[mobName], mobDefences.places[mobName] = entry.side, { x = entry.x, y = entry.y }
+    end
 end
 
 -- -----------------------------------------------------------------------
@@ -163,8 +193,9 @@ function mobDefences.init()
         return false
     end
 
-    local mobCount = 0
-    for _ in pairs(cfxOwnedZones.mobZones or {}) do mobCount = mobCount + 1 end
+    mobDefences.bases = campaign and campaign.active and campaign.forwardBases() or {}
+    for _, mobZone in pairs(cfxOwnedZones.mobZones or {}) do table.insert(mobDefences.bases, mobZone) end
+    local mobCount = #mobDefences.bases
 
     local zonesFound = mobDefences.buildDefenceZoneMap()
 
@@ -174,19 +205,30 @@ function mobDefences.init()
     -- Capture each MOB's CONFIGURED (or persisted) owner now, before the first
     -- cfxOwnedZones.update() can flip an empty MOB to neutral.
     local owners = {}
-    for _, mobZone in pairs(cfxOwnedZones.mobZones) do
+    for _, mobZone in ipairs(mobDefences.bases) do
         owners[mobZone.name] = mobZone.owner
+    end
+
+    local saved = {}
+    if persistence and persistence.active then
+        saved = persistence.getSavedDataForModule("mobDefences") or {}
     end
 
     local function spawnInitial()
         local spawned = 0
         for mobName, owner in pairs(owners) do
-            mobDefences.spawnFor(mobName, owner)
+            local entry = saved[mobName]
+            if entry and (entry.side == owner or owner ~= 1 and owner ~= 2) then mobDefences.restore(mobName, entry)
+            else mobDefences.spawnFor(mobName, owner) end
             if mobDefences.activeGroups[mobName] then spawned = spawned + 1 end
         end
         trigger.action.outText("+++mobDef: MOB Defences v" .. mobDefences.version
-            .. " started - " .. mobCount .. " MOBs, defence zones for " .. zonesFound
+            .. " started - " .. mobCount .. " bases, defence zones for " .. zonesFound
             .. ", initial groups spawned: " .. spawned, 30)
+        -- only now, so that a save can't miss the groups
+        if persistence and persistence.active then
+            persistence.registerModule("mobDefences", { persistData = mobDefences.saveData })
+        end
     end
 
     if SPAWN then

@@ -73,7 +73,7 @@ cfxBaseEnforcer.neutralWhitelist = {
     ["Mi-24P"]    = true,   -- cargo heli (CTLD)
     ["UH-1H"]     = true,   -- cargo heli (CTLD)
     ["UH-60L"]    = true,   -- cargo heli (CTLD)
-    ["Mi-8MTV2"]  = true,   -- cargo heli (CTLD)
+    ["Mi-8MT"]    = true,   -- cargo heli (CTLD); DCS calls the Mi-8MTV2 this
     ["CH-47Fbl1"] = true,   -- cargo heli (CTLD)
     ["C-130J-30"] = true,   -- cargo fixed-wing
 }
@@ -94,6 +94,7 @@ local function coalName(side)
     if side == 1 then return "REDFOR"
     elseif side == 2 then return "BLUEFOR"
     elseif side == 3 then return "CONTESTED"
+    elseif side == "closed" then return "CLOSED"
     else return "NEUTRAL" end
 end
 
@@ -336,6 +337,10 @@ local function checkUnit(unit, eventType)
     local playerName = unit:getPlayerName()
     if not playerName or playerName == "" then return end
 
+    -- Ground vehicles driven with Combined Arms may go anywhere.
+    local kind = (unit:getDesc() or {}).category
+    if kind ~= Unit.Category.AIRPLANE and kind ~= Unit.Category.HELICOPTER then return end
+
     local unitName        = unit:getName()
     local playerCoalition = unit:getCoalition()  -- 1=red, 2=blue
     local pos             = unit:getPoint()
@@ -349,7 +354,8 @@ local function checkUnit(unit, eventType)
 
     -- Find if this airbase is managed by an ownedZone.
     local zone = findOwnedZoneForAirbase(airbaseName)
-    if not zone then
+    local closed = campaign and campaign.isClosedAirbase(airbaseName)
+    if not zone and not closed then
         -- This airbase is not managed by cfxOwnedZones; no restriction.
         if cfxBaseEnforcer.verbose then
             trigger.action.outText(
@@ -359,7 +365,7 @@ local function checkUnit(unit, eventType)
         return
     end
 
-    local owner = zone.owner  -- 0=neutral, 1=red, 2=blue, 3=contested
+    local owner = closed and "closed" or zone.owner  -- 0=neutral, 1=red, 2=blue, 3=contested
 
     if cfxBaseEnforcer.verbose then
         trigger.action.outText(
@@ -372,7 +378,10 @@ local function checkUnit(unit, eventType)
     local shouldKick = false
     local reason     = ""
 
-    if owner == 0 then
+    if closed then
+        shouldKick = true
+        reason = "Base '" .. airbaseName .. "' is CLOSED. It is not part of the current battle."
+    elseif owner == 0 then
         if cfxBaseEnforcer.blockNeutral then
             -- On LAND, check if this unit type is whitelisted for neutral bases.
             -- On SPAWN, always kick regardless of type – players may not spawn at neutral bases.

@@ -1,5 +1,7 @@
 # LODP Tactical Playbook
 
+> **Out of date.** This guide was written for the older open map. Bases, income, prices and win rules have changed: see [Briefing.MD](Briefing.MD).
+
 Two coalition plans for maximizing early income, building a defensible front, and pushing toward SA-10/SA-15 deployment.
 
 ---
