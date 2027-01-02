@@ -199,7 +199,7 @@ Suggested roles for 8 pilots: 3 fighters, 3 strike, 2 transport.
 | Attack and heavy transport | **50** | AH-64D, Ka-50, Mi-24P, OH-58D, CH-47F, C-130J |
 | Transport and light helicopters | **25** | UH-1H, UH-60L (mod), Mi-8, and helicopters not listed here, such as the Gazelle |
 
-Aircraft come from the dynamic slots at each base. The mission also has fixed slots, which only serve as templates for the dynamic ones. Four have a password. The fifth, Blue's F-16C, has none and starts in the air, so please don't take it.
+Aircraft come from the dynamic slots at each base. The mission also has fixed slots, which only serve as templates for the dynamic ones. They are locked with a password.
 
 ---
 
@@ -417,6 +417,5 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 - **Helpers seen working in DCS (v22):** the commander rule, cancelling, prices, recon marks, tankers reaching their track, the drone with its laser, and a capture of GJ21.
 - **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, new landing places, aircraft disappearing after unloading).
 - **Contested bases and load zones:** the rules in section 3 come from the scripts and haven't been checked in DCS.
-- **Blue's F-16C template slot** has no password yet, so players can probably pick it.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

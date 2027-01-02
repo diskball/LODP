@@ -162,6 +162,11 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     lz = byname['Loadzone GJ21']
     for k, v in (('x', -149552), ('y', 607652)): a, b = lz.at[k]; M.put(a, b, repr(v))
     log('Loadzone GJ21 moved to level ground')
+    # F16Temp is the template for the dynamic F-16 slots. It gets the password of F18Temp, so that nobody flies the template itself
+    groups = {g['name']: g for co in m['coalition'].values() for c in co['country'].values() for g in (c.get('plane') or {}).get('group', {}).values()}
+    f16 = groups['F16Temp']; assert 'password' not in f16
+    a, b = f16.at['name']; M.put(a, b, lua('F16Temp', 0) + ',\n["password"] = ' + lua(groups['F18Temp']['password'], 0))
+    log('F16Temp locked like F18Temp')
     # Red Factory 2 and the building on it go to the middle of map 4
     fz = byname['Red Factory 2']; dx, dy = -71737 - fz['x'], 789740 - fz['y']; moved = 0
     def shift(o):
