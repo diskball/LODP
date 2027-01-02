@@ -1917,12 +1917,40 @@ test("DCS refusing the aircraft gives the money back", function()
     helper_world(); mark("recon", 2, 0, 400000); coalition.addGroup = function() error("no") end
     buy("recon"); eq(bank.acts.blue, 19700, "paid"); M.run(30); eq(bank.acts.blue, 20000, "back"); eq(helpers.active[2].recon, nil, "gone")
 end)
-test("recon marks the enemy groups near its point for ten minutes", function()
+test("recon marks the enemy groups near its point for twenty minutes", function()
     helper_world(); mark("recon", 2, 0, 400000); buy("recon"); M.run(6)
     local before = {}; for id in pairs(M.lines) do before[id] = true end
     put(part(2, "recon"), 0, 398000, true, 4500); M.run(6)
     local n = 0; for id, l in pairs(M.lines) do if not before[id] then n = n + 1; holds(l.text, "RECON", "mark"); eq(l.side, 2, "side") end end
-    eq(n > 0, true, "marks"); M.run(601); for id in pairs(M.lines) do eq(before[id], true, "mark gone") end
+    eq(n > 0, true, "marks"); M.run(1100); eq(M.lines[next(helpers.reconMarks[2]) and helpers.reconMarks[2][next(helpers.reconMarks[2])]] ~= nil, true, "still there"); M.run(110); for id in pairs(M.lines) do eq(before[id], true, "mark gone") end
+end)
+test("the drone keeps one mark for each enemy group it sees, for its side only", function()
+    helper_world(); M.addGroup({ name = "Red patrol", side = 1, category = 2, x = 1000, z = 401000, count = 2 })
+    mark("drone", 2, 0, 400000); buy("drone"); M.run(6); local g, f = part(2, "drone"), helpers.active[2].drone
+    local function marks() local n = 0; for _, l in pairs(M.lines) do if l.text and l.text:find("DRONE: ", 1, true) then n = n + 1; eq(l.side, 2, "side") end end return n end
+    local function shown() local n = 0; for _ in pairs(f.shown or {}) do n = n + 1 end return n end
+    eq(marks(), 0, "nothing on the way"); put(g, 0, 396000, true, 4500); M.run(12)
+    local groups = {}; for _, e in ipairs(helpers.enemiesNear(2, f.target, helpers.seeRadius)) do groups[e.group:getName()] = e.group end
+    local n = 0; for _ in pairs(groups) do n = n + 1 end
+    eq(n > 1, true, "groups"); eq(marks(), n, "one each"); eq(shown(), n, "known")
+    local name = next(groups); local id, others = f.shown[name].id, {}
+    for other, s in pairs(f.shown) do if other ~= name then others[other] = s.id end end
+    M.run(130); eq(f.shown[name].id, id, "not placed again while nothing moves")
+    for _, u in ipairs(groups[name]:getUnits()) do u.x = u.x + 500 end; M.run(65)
+    eq(f.shown[name].id ~= id, true, "moved"); eq(M.lines[id], nil, "old one gone"); eq(marks(), n, "still one each")
+    for other, old in pairs(others) do eq(f.shown[other].id, old, "the others stay") end
+    local visible = land.isVisible; land.isVisible = function() return false end; M.run(120); eq(marks(), n, "stays behind a hill for a while")
+    M.run(300); eq(marks(), 0, "not for ever"); land.isVisible = visible; M.run(65); eq(marks(), n, "seen again")
+    groups[name]:destroy(); M.run(6); eq(marks(), n - 1, "destroyed")
+    mark("drone", 2, 0, 390000); eq(marks(), 0, "sent elsewhere"); mark("drone", 2, 0, 400000); M.run(6); put(g, 0, 396000, true, 4500); M.run(12); eq(marks(), n - 1, "back")
+    g:destroy(); M.run(6); eq(marks(), 0, "shot down"); eq(helpers.active[2].drone, nil, "free")
+    mark("drone", 2, 0, 400000); buy("drone"); M.run(6); put(part(2, "drone"), 0, 396000, true, 4500); M.run(12); eq(marks(), n - 1, "the next drone")
+    M.run(45 * 60); eq(marks(), 0, "time up")
+end)
+test("a second recon flight replaces the marks of the first", function()
+    helper_world(); helpers.showRecon(2, { x = 0, y = 400000 }); local n = 0; for _ in pairs(M.lines) do n = n + 1 end
+    M.run(300); helpers.showRecon(2, { x = 0, y = 400000 }); local m = 0; for _ in pairs(M.lines) do m = m + 1 end; eq(m, n, "no doubles")
+    local _, id = next(helpers.reconMarks[2]); M.run(950); eq(M.lines[id] ~= nil, true, "its own 20 minutes")
 end)
 test("two tankers fly behind the front with their own frequencies", function()
     helper_world(); holds(buy("tankers"), "261 MHz", "answer"); M.run(10)

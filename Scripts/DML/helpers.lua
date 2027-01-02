@@ -11,6 +11,8 @@ FOR PLAYERS (F10 > Buy Helpers)
   to your side, with the text "drone", "recon" or "fire". The newest one counts. A new
   "drone" mark also moves a drone that is flying already. Halfway there the recon flight or
   the drone deletes its mark.
+  Both show enemy ground groups on the F10 map of their side, one mark for each group. Recon marks
+  are a snapshot and stay for reconMinutes. The drone's marks are kept current while it is there.
 
 RULES
   - Both sides have the same helpers, aircraft types and prices. One of each at a time.
@@ -59,7 +61,7 @@ helpers.kinds = {
 helpers.cancelSeconds = 15
 helpers.droneStart = { [3] = "Gudauta, Kutaisi" } -- [map] = Blue and Red place
 helpers.tankerSouth = 30       -- km the tanker tracks move south of the line between the two sides
-helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 10, 10
+helpers.droneMinutes, helpers.tankerMinutes, helpers.reconMinutes, helpers.salvo = 45, 60, 20, 10
 
 -- speed in m/s, fuel in kg, climb = metres up for each metre forward, clear = metres above the ground
 helpers.aircraft = {
@@ -80,6 +82,10 @@ helpers.maxRoad = 150000      -- metres, the longest drive for a convoy
 helpers.gunRange = 21000      -- metres, an M-109 reaches about 22 km
 helpers.seeRadius = 8000      -- metres around its mark that the drone searches
 helpers.reconRadius = 10000
+helpers.maxMarks = 40         -- enemy groups marked at once by one flight
+helpers.markEvery = 60        -- seconds between two looks of the drone for its marks
+helpers.markMoved = 100       -- metres a group has to move before its mark does
+helpers.markKeep = 300        -- seconds a mark stays while the drone can't see the group, behind a hill for example
 helpers.takeoffWait = 420     -- a helicopter still on the ground after this many seconds starts again in the air
 helpers.maxSlope = 5          -- degrees, steeper ground is not used for landings and howitzers
 helpers.maxHover = 150        -- metres above the ground from which a helicopter that can't set down unloads
@@ -91,6 +97,7 @@ helpers.maxFlight = 3 * 3600
 
 helpers.active = { {}, {} }   -- [side][kind id] = flight
 helpers.marks = { {}, {} }    -- [side][word] = { point, id }
+helpers.reconMarks = { {}, {} } -- [side][enemy group name] = mark id
 helpers.waiting = { {}, {} }  -- [side][kind id] = order that can still be cancelled
 helpers.saved = { { convoy = nil, battery = nil }, {} } -- [side][kind] = { key = startForce key, to = zone name }
 helpers.number = 0
@@ -411,7 +418,17 @@ function helpers.sendHome(flight, units)
     end
 end
 
-local function finish(flight) helpers.active[flight.side][flight.kind.id] = nil end
+--- The drone stops looking: laser off, its marks go
+local function endLook(flight)
+    helpers.stopLaser(flight)
+    for _, shown in pairs(flight.shown or {}) do trigger.action.removeMark(shown.id) end
+    flight.shown, flight.nextMarks = nil, nil
+end
+
+local function finish(flight)
+    endLook(flight)
+    helpers.active[flight.side][flight.kind.id] = nil
+end
 
 --- Deletes the player's map mark once the flight is halfway to it. It knows the place by then.
 local function clearMark(flight, units)
@@ -429,7 +446,6 @@ end
 function helpers.follow(flight, now)
     local units, waiting = helpers.manageParts(flight, now)
     if #units == 0 and not waiting then
-        helpers.stopLaser(flight)
         local failed = true
         for _, part in ipairs(flight.parts) do failed = failed and part.failed end
         if failed then
@@ -467,7 +483,7 @@ function helpers.follow(flight, now)
     -- a drone on its way to a new mark has used part of its time already
     if flight.state ~= "home" and flight.stationUntil and now >= flight.stationUntil then
         tell(flight.side, "Your " .. flight.kind.name:lower() .. ": time is up, going home.")
-        helpers.stopLaser(flight)
+        endLook(flight)
         helpers.sendHome(flight, units)
     elseif flight.turn and flight.state == "out" then flight.turn(flight, units) end
 end
@@ -536,6 +552,17 @@ local function countTypes(list)
     return table.concat(order, ", ")
 end
 
+--- The same list by group: names in order, { [name] = entries }
+local function byGroup(list)
+    local order, groups = {}, {}
+    for _, e in ipairs(list) do
+        local name = e.group:getName()
+        if not groups[name] then groups[name] = {}; order[#order + 1] = name end
+        table.insert(groups[name], e)
+    end
+    return order, groups
+end
+
 local function degrees(value, plus, minus, digits)
     local a = math.abs(value); local d = math.floor(a); local m = (a - d) * 60
     if m >= 59.9995 then d, m = d + 1, 0 end
@@ -577,6 +604,46 @@ function helpers.nextTarget(flight, drone, skip)
     tell(flight.side, "Drone lases " .. unitTitle(unit) .. ", laser code " .. code .. ".\n" .. helpers.positionText(p)
         .. "\nIn sight: " .. countTypes(seen), 30)
     return unit
+end
+
+--- Keeps one mark on the side's map for each enemy group the drone sees. A mark is placed again only
+--- when the group has moved or its vehicles have changed.
+function helpers.showSeen(flight, drone, now)
+    flight.shown = flight.shown or {}
+    for name, shown in pairs(flight.shown) do
+        if #unitsOf({ name = name, spawned = true }) == 0 then
+            trigger.action.removeMark(shown.id)
+            flight.shown[name] = nil
+        end
+    end
+    if flight.nextMarks and now < flight.nextMarks then return end
+    flight.nextMarks = now + helpers.markEvery
+    local eye, count = drone:getPoint(), 0
+    local order, groups = byGroup(helpers.enemiesNear(flight.side, flight.target, helpers.seeRadius))
+    for _, name in ipairs(order) do
+        local visible = false
+        for _, e in ipairs(groups[name]) do
+            local p = e.unit:getPoint(); p.y = p.y + 1.5
+            if land.isVisible(eye, p) then visible = true break end
+        end
+        if visible and count < helpers.maxMarks then
+            count = count + 1
+            local text, p, shown = "DRONE: " .. countTypes(groups[name]), groups[name][1].unit:getPoint(), flight.shown[name]
+            if not shown or shown.text ~= text or dist(vec2(p), shown.point) > helpers.markMoved then
+                if shown then trigger.action.removeMark(shown.id) end
+                shown = { id = dcsCommon.numberUUID(), text = text, point = vec2(p) }
+                trigger.action.markToCoalition(shown.id, text, p, flight.side, true)
+                flight.shown[name] = shown
+            end
+            shown.seen = now
+        end
+    end
+    for name, shown in pairs(flight.shown) do
+        if now - shown.seen >= helpers.markKeep then
+            trigger.action.removeMark(shown.id)
+            flight.shown[name] = nil
+        end
+    end
 end
 
 --- Keeps the laser on a moving target
@@ -670,7 +737,7 @@ function helpers.launch.drone(kind, side, price, point)
     local part = stationPart(flight, "drone", "Drone", point, droneOrbit(point))
     --- A new map mark. The flight plan changes once the drone is in the air.
     function flight.moveTo(f, to)
-        helpers.stopLaser(f)
+        endLook(f)
         f.target, f.state, f.height, f.toldEmpty, f.nextLook, f.near, f.newPlan = to, "out", droneOrbit(to).params.altitude, nil, nil, nil, true
         part.points = stationPoints(part.start, to, craft, droneOrbit(to), part.start.alt)
         tell(side, "The drone flies to your new mark." .. (f.stationUntil and " It has " .. minutes(f.stationUntil - timer.getTime()) .. " left, flight included." or ""))
@@ -686,10 +753,11 @@ function helpers.launch.drone(kind, side, price, point)
     end
     function flight.onStation(f)
         tell(side, "Your targeting drone is on station for " .. minutes(f.stationUntil - timer.getTime()) .. ". Laser code " .. helpers.radio[side].laser
-            .. ". F10 > Buy Helpers > Orders and status switches targets. A new \"drone\" mark moves it.", 30)
+            .. ". F10 > Buy Helpers > Orders and status switches targets. The enemy groups it sees are marked on your F10 map. A new \"drone\" mark moves it.", 30)
         timer.scheduleFunction(helpers.moveLaser, f, timer.getTime() + 1)
     end
     function flight.work(f, units, now)
+        helpers.showSeen(f, units[1], now)
         local unit = f.target1 and Unit.getByName(f.target1)
         if unit and unit:getLife() >= 1 then return end
         if f.target1 then
@@ -726,15 +794,13 @@ end
 
 --- One mark for each enemy group, for the side only, gone after reconMinutes
 function helpers.showRecon(side, point)
-    local groups, order, ids = {}, {}, {}
-    for _, e in ipairs(helpers.enemiesNear(side, point, helpers.reconRadius)) do
-        local name = e.group:getName()
-        if not groups[name] then groups[name] = {}; order[#order + 1] = name end
-        table.insert(groups[name], e)
-    end
+    local ids, old = {}, helpers.reconMarks[side]
+    local order, groups = byGroup(helpers.enemiesNear(side, point, helpers.reconRadius))
     for i, name in ipairs(order) do
-        if i > 40 then break end
+        if i > helpers.maxMarks then break end
         local id = dcsCommon.numberUUID()
+        if old[name] then trigger.action.removeMark(old[name]) end -- from an earlier recon flight
+        old[name] = id
         trigger.action.markToCoalition(id, "RECON: " .. countTypes(groups[name]), groups[name][1].unit:getPoint(), side, true)
         ids[#ids + 1] = id
     end

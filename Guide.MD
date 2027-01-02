@@ -371,7 +371,7 @@ You can have one of each at a time. **Orders and status > Status** shows what is
 
 2. Order **Recon flight (300)**.
 3. When the Su-24MR passes the mark, "Recon found ..." appears. Every enemy ground group within 10 km gets a mark on your side's map.
-4. Click a mark to read what's there. The marks disappear after 10 minutes, so write down what you need.
+4. Click a mark to read what's there. The marks stay for 20 minutes. They show where the groups were, and don't follow them.
 
    ![Recon marks with the vehicles of two enemy groups](docs/guide/recon-results.webp)
 
@@ -379,7 +379,8 @@ You can have one of each at a time. **Orders and status > Status** shows what is
 
 1. Put a mark with the text `drone` on the area and order **Targeting drone (600)**.
 2. It circles there for 45 minutes, counted from its arrival. It sees vehicles within 8 km.
-3. To send it elsewhere, place a new `drone` mark. You don't pay again, but the time keeps running on the way.
+3. Every enemy group it sees gets a mark on your side's map, starting with `DRONE:`. It checks once a minute and moves the mark when the group moves. The mark goes when the group is destroyed, or when the drone leaves or is shot down.
+4. To send it elsewhere, place a new `drone` mark. You don't pay again, but the time keeps running on the way.
 
 Halfway to the target, the recon flight or the drone deletes your mark, so the map stays clean. The flight still goes to the same place.
 
@@ -498,7 +499,7 @@ State on 2 January 2027. The helper tests were flown in v22. Helpers are new, so
 | Drone reaching its mark and lasing a T-55 | A player's bomb or missile on the drone's laser |
 | Tankers reaching their track | Refuelling from them |
 | Capture helicopters crossing the ridge and taking GJ21, although one crashed into the other | Their new landing places, and disappearing after they unload |
-| | The new air starts of helper planes, moving the drone, and the deletion of used marks |
+| | The new air starts of helper planes, moving the drone, its target marks, and the deletion of used marks |
 
 The steps for CTLD and the C-130J come from the mission's scripts, and the steps for cargo flights from DCS's own cargo guide for the CH-47F. They haven't been checked in this mission.
 

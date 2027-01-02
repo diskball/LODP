@@ -328,8 +328,8 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers (
 
 | Helper | Price | What it does |
 |---|---|---|
-| **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes, lists vehicles within 8 km and lases them one by one, air defences first. The 45 minutes count from its arrival. A new **drone** mark moves it, and its time runs on. Laser code: Blue 1688, Red 1687 |
-| **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 10 minutes |
+| **Targeting drone** | §600 | An MQ-9 circles your map mark for 45 minutes. It lases the vehicles it sees within 8 km one by one, air defences first, and marks their groups on your side's F10 map. The marks follow the groups and go when the group is destroyed or the drone leaves. The 45 minutes count from its arrival. A new **drone** mark moves it, and its time runs on. Laser code: Blue 1688, Red 1687 |
+| **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 20 minutes. The marks don't follow them |
 | **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. They start in the air near your free spawn or home base. Their track, height, radio and TACAN are on your F10 map |
 | **Weapons resupply** | §1,500 | A C-130, or a CH-47 for a FARP, lands at a base you hold and fills every weapon back up to its starting amount, except long-range missiles |
 | **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units and FARP trucks come back. It also works while the base is contested |
@@ -415,7 +415,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 - **Ground force routes:** Red's light column has reached and taken Batumi. The other routes haven't been confirmed in DCS. A commander may meet a road that vehicles can't use.
 - **Helpers seen working in DCS (v22):** the commander rule, cancelling, prices, recon marks, tankers reaching their track, the drone with its laser, and a capture of GJ21.
-- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, new landing places, aircraft disappearing after unloading).
+- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, the drone's target marks, new landing places, aircraft disappearing after unloading).
 - **Contested bases and load zones:** the rules in section 3 come from the scripts and haven't been checked in DCS.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)

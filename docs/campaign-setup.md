@@ -194,12 +194,12 @@ Zone names don't have to match the DCS airbase names. The script uses the neares
 | `droneMinutes` | `45` | time on station |
 | `tankerMinutes` | `60` | time on station |
 | `tankerSouth` | `30` | km the tanker tracks are moved south, less where that is within 80 km of an enemy base or over high mountains |
-| `reconMinutes` | `10` | how long recon marks stay on the F10 map |
+| `reconMinutes` | `20` | how long recon marks stay on the F10 map |
 | `droneStart3` | `Gudauta, Kutaisi` | where the drones of Blue and Red start on map 3: any airfield or trigger zone. `droneStart2` and `droneStart4` do the same for the other maps. Without it a drone starts near its side's tanker track |
 | `salvo` | `10` | rounds ordered for one fire mission |
 
 - **Where they start:** never at a FARP. Helicopters lift off next to the load zone of the nearest airfield the side holds. One that stands on the ground for 7 minutes starts again in the air. Planes start in the air, high enough for their route: recon and resupply near that airfield, tankers near the free spawn or home base, drones near the place in `droneStart`. Base repair and resupply start from a different airfield than the one they serve.
-- **Tankers** start near the side's free spawn outside the battle, or near its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4). A second `drone` mark moves a drone that is flying already. Halfway to its target the drone or the recon flight deletes the player's mark.
+- **Tankers** start near the side's free spawn outside the battle, or near its home base: Blue at Anapa, Sochi and Mineralnye Vody, Red at Sukhumi, Nalchik and Tbilisi (maps 2, 3 and 4). A second `drone` mark moves a drone that is flying already. Halfway to its target the drone or the recon flight deletes the player's mark. While it is on station, the drone marks each enemy group it sees for its side and checks once a minute.
 - **Landings:** capture and repair helicopters, and the howitzers, get a place with less than 5 degrees of slope (`helpers.maxSlope`), first near the load zone and then around the base. The script checks units and buildings, but DCS doesn't report trees. The two capture helicopters start a minute apart and get places at least 150 m apart. Each aircraft is taken off the map 30 seconds after it has unloaded, which takes a minute.
 - **Limited airfields:** a base with `aircraftOnly` sends only helicopters while it is fought over, because its warehouse has no such planes.
 - **Ground helpers** are saved by `startForce.lua`, so that script now also runs on maps without a starting force. Survivors come back where they stood, with full ammunition.
