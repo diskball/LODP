@@ -162,7 +162,11 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     # The load zone of GJ21 lies on a 31 degree slope, where nobody can land. It goes to level ground near the FARP
     lz = byname['Loadzone GJ21']
     for k, v in (('x', -149552), ('y', 607652)): a, b = lz.at[k]; M.put(a, b, repr(v))
-    log('Loadzone GJ21 moved to level ground')
+    shelter = next(g for co in m['coalition'].values() for c in co['country'].values() for g in (c.get('static') or {}).get('group', {}).values()
+        if g['units'][1]['type'] == 'Shelter' and hypot(g['x'] - lz['x'], g['y'] - lz['y']) < 610)
+    for o in (shelter, shelter['units'][1], shelter['route']['points'][1]): # 60 m from the middle
+        for k, v in (('x', -149552), ('y', 607712)): a, b = o.at[k]; M.put(a, b, repr(v))
+    log('Loadzone GJ21 moved to level ground, with its shelter')
     # F16Temp is the template for the dynamic F-16 slots. It gets the password of F18Temp, so that nobody flies the template itself
     groups = {g['name']: g for co in m['coalition'].values() for c in co['country'].values() for g in (c.get('plane') or {}).get('group', {}).values()}
     f16 = groups['F16Temp']; assert 'password' not in f16
@@ -248,7 +252,8 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     files['l10n/DEFAULT/startForce.lua'] = open(repo + '/Scripts/DML/startForce.lua', 'rb').read()
     files['l10n/DEFAULT/helpers.lua'] = open(repo + '/Scripts/DML/helpers.lua', 'rb').read()
     files['l10n/DEFAULT/awacs.lua'] = open(repo + '/Scripts/DML/awacs.lua', 'rb').read()
-    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num; num += 1; hk = 'ResKey_Action_%d' % num; num += 1; wk = 'ResKey_Action_%d' % num
+    files['l10n/DEFAULT/shelters.lua'] = open(repo + '/Scripts/DML/shelters.lua', 'rb').read()
+    ck = 'ResKey_Action_%d' % num; num += 1; fk = 'ResKey_Action_%d' % num; num += 1; hk = 'ResKey_Action_%d' % num; num += 1; wk = 'ResKey_Action_%d' % num; num += 1; sk = 'ResKey_Action_%d' % num
     # kill recording: killPoints then killLog, right after cfxZones (docs/kill-database.md)
     kill = {}
     for f in ('killPoints.lua', 'killLog.lua'):
@@ -256,7 +261,7 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
         files['l10n/DEFAULT/' + f] = open(repo + '/Scripts/DML/' + f, 'rb').read()
         num += 1; kill['ResKey_Action_%d' % num] = f
     a, b = m.at['maxDictId']; M.put(a, b, str(num))
-    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', hk: 'helpers.lua', wk: 'awacs.lua', **kill}.items())); R.done()
+    R.put(res.end - 1, res.end - 1, ''.join('\t["%s"] = "%s",\n' % kv for kv in {ck: 'campaign.lua', fk: 'startForce.lua', hk: 'helpers.lua', wk: 'awacs.lua', sk: 'shelters.lua', **kill}.items())); R.done()
     files['l10n/DEFAULT/mapResource'] = R.text.encode()
 
     # --- load order: zones, persistence, campaign, the rest as it was
@@ -266,12 +271,12 @@ def main(src, dst, repo, save_dir=None, admins=None): # admins: DCS names who ma
     assert any(x.get('file') == zk for x in acts), 'cfxZones and persistence are in different triggers'
     p = next(x for x in acts if x.get('file') == pk); acts.remove(p)
     i = next(i for i, x in enumerate(acts) if x.get('file') == zk) + 1
-    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk, hk, wk]]
+    acts[i:i] = [{**p, 'file': k} for k in [*kill, pk, ck, fk, hk, wk, sk]]
     a, b = rule.at['actions']; M.put(a, b, lua(as_list(acts), 3).lstrip())
     line = m['trig']['actions'][idx]
     call = 'a_do_script_file(getValueResourceByKey(\\"%s\\"));'
     assert line.count(call % pk) == 1 and line.count(call % zk) == 1
-    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk, hk, wk]))
+    line = line.replace(call % pk, '').replace(call % zk, call % zk + ''.join(call % k for k in [*kill, pk, ck, fk, hk, wk, sk]))
     a, b = m['trig']['actions'].at[idx]; M.put(a, b, '"' + line + '"')
     M.done(); files['mission'] = M.text.encode()
 

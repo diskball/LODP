@@ -2069,6 +2069,72 @@ test("base repair replaces lost defences only when its helicopter gets there", f
     zone_of("West3").owner = 3; put(g, f.target.x, f.target.y, false); M.run(4); zone_of("West3").owner = 3; M.run(70)
     eq(fixed, "West321", "repaired under attack"); mobDefences = nil
 end)
+-- ---- CTLD shelters ----------------------------------------------------------------------------
+-- One building in each load zone but that of East3. M.buildings: what stands in DCS, by unit name.
+local function shelter_world()
+    M.buildings = {}; start_campaign()
+    local list = {}
+    for _, b in ipairs(BASES) do
+        if b[1] ~= "East3" then
+            list[#list + 1] = { name = "Shelter " .. b[1], groupId = 9000 + b[5], units = { { unitId = 9000 + b[5], name = "Shelter " .. b[1] .. "-1", type = "Shelter", x = 100, y = b[5] * 1000 + 500 } } }
+        end
+    end
+    env.mission.coalition.neutrals.country[1].static = { group = list }
+    local function put(d)
+        M.buildings[d.name] = { life = d.dead and 0 or 100, isExist = function(o) return not o.gone end, getLife = function(o) return o.life end,
+            destroy = function(o) o.gone = true end, getPoint = function() return { x = d.x, y = 0, z = d.y } end }
+    end
+    for _, g in ipairs(list) do put(g.units[1]) end
+    StaticObject.getByName = function(n) local o = M.buildings[n]; return o and not o.gone and o or nil end
+    coalition.addStaticObject = function(_, d) M.rebuilt = d; put(d) end
+    trigger.misc.getZone = function(n) local z = cfxZones.getZoneByName(n); return z and { point = z:getPoint(), radius = 1000 } end
+    trigger.action.markToAll = function(id, s) M.lines[id] = { text = s } end
+    local ctld = { zones = {}, sent = {}, gettext = { GetEntry = function() return "not close enough" end } }
+    function ctld:ActivateZone(name, _, on) self.zones[name] = on end
+    function ctld:_SendMessage(text) self.sent[#self.sent + 1] = text end
+    CTLD = { CargoZoneType = { LOAD = 1 } }
+    M.load("shelters", "loadzoneMarks"); shelters.addCTLD(ctld); M.run(40)
+    return ctld
+end
+local function at_shelter(km) return { GetCoordinate = function() return { x = 0, y = 0, z = km * 1000 + 500 } end } end
+local function marks_lost() local n = 0; for _, l in pairs(M.lines) do if l.text and l.text:find("SHELTER DESTROYED", 1, true) then n = n + 1 end end return n end
+test("a destroyed shelter stops CTLD at its own base until it is rebuilt", function()
+    local ctld = shelter_world(); eq(next(ctld.zones), nil, "nothing closed"); eq(marks_lost(), 0, "marks"); eq(M.said("no shelter in Loadzone East3"), true, "no building: CTLD works, log says so")
+    M.buildings["Shelter West3-1"].life = 0; M.run(12)
+    eq(ctld.zones["Loadzone West3"], false, "closed"); eq(ctld.zones["Loadzone FARP_3"], nil, "the others stay open"); eq(marks_lost(), 1, "map mark")
+    eq(M.said("The CTLD shelter at West3 was destroyed"), true, "message")
+    ctld:_SendMessage("not close enough", 10, false, at_shelter(300)); eq(ctld.sent[1]:find("is destroyed", 1, true) ~= nil, true, "explains why")
+    ctld:_SendMessage("not close enough", 10, false, at_shelter(350)); ctld:_SendMessage("other", 10, false, at_shelter(300)); eq(ctld.sent[2] .. ctld.sent[3], "not close enoughother", "other messages stay")
+    local west = cfxZones.getZoneByName("West3"); west.owner = 1; M.run(20); eq(shelters.isDown("Loadzone West3"), true, "capture doesn't rebuild it")
+    unitPersistence = { statics = { ["Shelter West3-1"] = { isDead = true, dead = true } } }
+    eq(shelters.damageAt(west), "Loadzone West3", "for the repair"); shelters.rebuild("Loadzone West3"); M.run(60)
+    eq(ctld.zones["Loadzone West3"], true, "open again"); eq(M.buildings["Shelter West3-1"].life, 100, "building"); eq(marks_lost(), 0, "mark"); eq(shelters.isDown("Loadzone West3"), false, "stays up")
+    eq(unitPersistence.statics["Shelter West3-1"].isDead, false, "the next save knows"); unitPersistence = nil
+    M.buildings["Shelter West3-1"].gone = true; M.run(12); eq(ctld.zones["Loadzone West3"], false, "can be destroyed again"); eq(shelters.damageAt(cfxZones.getZoneByName("FARP_3")), nil, "others undamaged")
+end)
+test("a destroyed shelter survives a restart, a new battle has them all", function()
+    shelter_world(); M.buildings["Shelter West3-1"].gone = true; M.run(12); persistence.doSaveMission(); M.messages = {}
+    local ctld = shelter_world(); eq(ctld.zones["Loadzone West3"], false, "still closed"); eq(M.buildings["Shelter West3-1"].life, 0, "a wreck"); eq(marks_lost(), 1, "mark")
+    eq(M.said("was destroyed"), false, "not announced again"); shelters.rebuild("Loadzone West3"); persistence.doSaveMission()
+    ctld = shelter_world(); eq(ctld.zones["Loadzone West3"], nil, "repaired: open after the next restart")
+    M.buildings["Shelter West3-1"].gone = true; M.run(12); persistence.doSaveMission(); M.save.campaign.layout = "other"
+    ctld = shelter_world(); eq(ctld.zones["Loadzone West3"], nil, "new battle")
+end)
+test("DCS not knowing a building doesn't close its load zone", function()
+    local find = shelter_world; M.buildings = nil; local ctld = find(); eq(next(ctld.zones), nil, "open")
+    shelters.list["Loadzone West3"].seen = nil; M.buildings["Shelter West3-1"].gone = true; M.run(40); eq(ctld.zones["Loadzone West3"], nil, "never seen"); eq(M.said("DCS doesn't know"), true, "logged")
+    unitPersistence = { statics = { ["Shelter West3-1"] = { isDead = true } } }; M.run(12); eq(ctld.zones["Loadzone West3"], false, "lost in an older save"); unitPersistence = nil
+end)
+test("base repair also rebuilds the shelter, at a home base too", function()
+    helper_world(); local done
+    shelters = { damageAt = function(base) if base.name == "West3" and not done then return "Loadzone West3" end end, rebuild = function(name) done = name end }
+    holds(buy("repair", "West3"), "CTLD shelter", "answer"); M.run(6); local g, f = part(2, "repair"), helpers.active[2].repair
+    eq(done, nil, "not yet"); put(g, f.target.x, f.target.y, false); M.run(75); eq(done, "Loadzone West3", "rebuilt"); holds(buy("repair", "West3"), "already", "it is still there")
+    M.run(60); holds(buy("repair", "West3"), "Nothing is missing", "all there"); shelters = nil
+    local function has(list) for _, b in ipairs(list) do if b.name == "BlueHome" then return true end end return false end
+    eq(has(helpers.bases(true)), true, "home"); eq(has(helpers.bases()), false, "only for the repair")
+end)
+
 test("a battery fires at the mark within its range and survives a restart", function()
     helper_world(); holds(buy("battery", "West3"), "howitzers stand at West3", "answer")
     local g = Group.getByName(startForce.groups[helpers.saved[2].battery.key].name); eq(#g.units, 4, "guns"); eq(g.units[1].typeName, "M-109", "type")

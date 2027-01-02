@@ -219,6 +219,7 @@ local function configureCTLD(coalitionSide, cargoPrefix)
     for _, zoneName in ipairs(LOAD_ZONES) do
         ctldInstance:AddCTLDZone(zoneName, CTLD.CargoZoneType.LOAD, SMOKECOLOR.Blue, true, true)
     end
+    if shelters then shelters.addCTLD(ctldInstance) end -- no loading where the shelter is destroyed
 
     for _, chop in ipairs(CHOPPER_CONFIG) do
         ctldInstance:SetUnitCapabilities(chop.type, chop.crates, chop.troops, chop.maxCrates, chop.maxTroops, chop

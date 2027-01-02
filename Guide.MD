@@ -1,6 +1,6 @@
 # LODP Guide
 
-How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v25**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
+How to play the LODP campaign, step by step, for pilots, transport crews and Tactical Commanders. It describes campaign mission **v26**, which hasn't been flown yet. [Section 19](#19-what-has-been-tested) says what has been seen working in earlier versions. The [Briefing](Briefing.MD) has the rules, maps, prices and points in full. This guide shows how to use them.
 
 **Find your part**
 
@@ -151,6 +151,8 @@ A base can't be taken while one enemy ground unit stands in its circle, which ha
 5. Stay over the base until "have secured zone" appears.
 
 **What the weapon changes:** an unguided bomb or rocket pays 1.5 times the points on a tank, a gun 2 times on air defences. Precise weapons pay the normal points. The full table is in [the Briefing](Briefing.MD#what-you-earn).
+
+**Stop their supply:** destroy the shelter building in the base's load zone, and nobody can load troops or crates there until a base repair. It gives no points. If you take the base afterwards, your side has to repair it too.
 
 **Shortcut:** 3 or fewer defenders surrender once 10 of your ground units and helicopters are in the circle.
 
@@ -358,7 +360,7 @@ You can have one of each at a time. **Orders and status > Status** shows what is
 | Targeting drone | §600 | mark `drone` | You have pilots with laser or GPS weapons | It needs 15 to 30 minutes to arrive on map 3, so order early |
 | Tankers | §800 | nothing | Jets stay on patrol or fly from home | Blue waits about 9 minutes on map 3, Red about 17 |
 | Reinforcement convoy | §900 | your base | A base needs ground units | It drives by road. Commanders can take over |
-| Base repair flight | §1,000 | your base | Air defences, a garrison or FARP trucks are lost | It must come from another airfield and land |
+| Base repair flight | §1,000 | your base | Air defences, a garrison, FARP trucks or the CTLD shelter are lost | It must come from another airfield and land |
 | Capture helicopters | §1,000 | neutral base | A neutral base has no defenders | Clear enemy air cover on the route |
 | Artillery battery | §1,200 | your base | An enemy base is within about 21 km, or you will move the guns | It has no escort |
 | Weapons resupply | §1,500 | your base | Bombs or missiles run out at the front | No AIM-120, AIM-54, R-77 or SD-10 |
@@ -470,6 +472,7 @@ Only this menu counts a Sunday. Test runs and restarts don't.
 | No points after landing | You left too early, or you weren't at a friendly base | Stay in the aircraft until the landing report appears |
 | Moved to spectators after landing | The base is hostile, closed, or neutral and your aircraft isn't a transport | Check the F10 map before you land |
 | "Out of stock" in the CTLD menu | Nobody bought it, or someone else took it | Buy it, wait a few seconds and open the menu again |
+| "The CTLD shelter at ... is destroyed." | Someone destroyed the building in the load zone | Load at another base, or ask your commander for a base repair flight |
 | "You are not close enough to a logistics zone!" | You're outside the load zone | Go to the "CTLD Load Zone" mark |
 | "Troops have returned to base!" | You unloaded inside a load zone | Load again and unload outside it |
 | "You cannot build in a loading area, Pilot!" | Crates can't be built in a load zone | Drop them somewhere else |
@@ -500,7 +503,7 @@ State on 2 January 2027. The helper tests were flown in v22. Helpers are new, so
 | Tankers reaching their track | Refuelling from them |
 | Capture helicopters crossing the ridge and taking GJ21, although one crashed into the other | Their new landing places, and disappearing after they unload |
 | | The new air starts of helper planes, moving the drone, its target marks, and the deletion of used marks |
-| | The new AWACS tracks |
+| | The new AWACS tracks, destroying a CTLD shelter and repairing it |
 
 The steps for CTLD and the C-130J come from the mission's scripts, and the steps for cargo flights from DCS's own cargo guide for the CH-47F. They haven't been checked in this mission.
 

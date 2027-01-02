@@ -22,6 +22,19 @@
 loadzoneMarks = {}
 loadzoneMarks.version  = "1.0.0"
 loadzoneMarks.markIdBase = 55000  -- starting mark ID
+loadzoneMarks.marks = {}          -- [zone name] = mark ID
+
+--- Place the mark of a load zone, or place it again when its shelter is lost or repaired (shelters.lua)
+function loadzoneMarks.show(name, newId)
+    local id, dcsZone = loadzoneMarks.marks[name], trigger.misc.getZone(name)
+    if not dcsZone or not (id or newId) then return end -- not marked yet: addMarks will do it
+    if id then trigger.action.removeMark(id) end
+    id = newId or dcsCommon.numberUUID()
+    loadzoneMarks.marks[name] = id
+    local label = "CTLD Load Zone\n" .. name
+    if shelters and shelters.isDown(name) then label = label .. "\nSHELTER DESTROYED: no loading until a base repair" end
+    trigger.action.markToAll(id, label, { x = dcsZone.point.x, y = 0, z = dcsZone.point.z }, true, "")
+end
 
 local function addMarks()
     if not cfxZones or not cfxZones.zones then
@@ -42,13 +55,8 @@ local function addMarks()
         local name = zone.name
         -- Match any zone whose name begins with "Loadzone " (9 characters)
         if name and string.sub(name, 1, 9) == "Loadzone " and (not open or open[name]) then
-            local dcsZone = trigger.misc.getZone(name)
-            if dcsZone then
-                local pos   = { x = dcsZone.point.x, y = 0, z = dcsZone.point.z }
-                local label = "CTLD Load Zone\n" .. name
-
-                trigger.action.markToAll(markId, label, pos, true, "")
-
+            if trigger.misc.getZone(name) then
+                loadzoneMarks.show(name, markId)
                 markId = markId + 1
                 count  = count  + 1
             end

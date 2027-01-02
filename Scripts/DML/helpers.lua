@@ -138,10 +138,10 @@ function helpers.watchOwners()
 end
 
 --- Bases players can name in the menu: those fought over and the forward bases, by name.
-function helpers.bases()
+function helpers.bases(homes) -- homes: with the two home bases
     local list = {}
     for theZone, state in pairs(campaign.zones) do
-        if theZone.campaignBase and (state == "battle" or state == "fixed" and not campaign.homes[theZone]) then list[#list + 1] = theZone end
+        if theZone.campaignBase and (state == "battle" or state == "fixed" and (homes or not campaign.homes[theZone])) then list[#list + 1] = theZone end
     end
     table.sort(list, function(a, b) return a.name < b.name end)
     return list
@@ -974,6 +974,8 @@ function helpers.findDamage(base, side)
             end }
         end
     end
+    local shelter = shelters and shelters.damageAt(base)
+    if shelter then list[#list + 1] = { text = "CTLD shelter", fix = function() shelters.rebuild(shelter) end } end
     return list
 end
 
@@ -1273,7 +1275,7 @@ function helpers.setMenu(side)
             local title = kind.name .. " (" .. kind.price .. ")"
             if kind.place == "own" or kind.place == "neutral" then
                 local sub = missionCommands.addSubMenuForCoalition(side, title, menu)
-                for _, base in ipairs(helpers.bases()) do
+                for _, base in ipairs(helpers.bases(kind.id == "repair")) do
                     -- forward bases are never neutral, and the other side's are never yours
                     if campaign.zones[base] == "battle" or kind.place == "own" and base.owner == side then
                         add(base.name, sub, helpers.order, { kind = kind, base = base, side = side })

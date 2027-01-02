@@ -307,7 +307,7 @@ M.lines = {} -- drawn on the F10 map
 function M.reset()
     M.lines = {}
     M.now, M.handlers, queue, flags = 0, {}, {}, {}
-    helpers, M.height, M.hidden = nil, nil, nil
+    helpers, shelters, loadzoneMarks, M.height, M.hidden = nil, nil, nil, nil, nil
     units, groups = {}, {}
     for i = #airbases, 1, -1 do airbases[i] = nil end
     startForce, M.roads, coalition.addGroup = nil, {}, M.spawnData -- cfxMX wraps it each time it loads

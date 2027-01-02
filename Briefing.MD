@@ -1,6 +1,6 @@
 # LODP Campaign Briefing
 
-RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v25**. Its numbers come from the mission file and its scripts. v25 has passed the script tests but hasn't been flown yet. Earlier versions have, and [section 13](#13-known-problems) says what was found.
+RED and BLUE fight for the Caucasus over a season of eight Sundays. This briefing describes campaign mission **v26**. Its numbers come from the mission file and its scripts. v26 has passed the script tests but hasn't been flown yet. Earlier versions have, and [section 13](#13-known-problems) says what was found.
 
 **New here?** The [Guide](Guide.MD) explains step by step how to fly, carry troops, command and buy helpers.
 
@@ -140,10 +140,12 @@ To drop troops at an enemy base, hover at 4 to 15 m inside the circle and unload
 |---|---|---|
 | Air defence group | 14: a HAWK battery (6 launchers, 5 radar and command units), 1 SA-15, 1 BMP-3, 1 T-55 | Every owned MOB, and the free spawn just outside the battle |
 | Garrison | 10: 3 BMP-3, 3 T-55, 4 vehicles | Where the map tables say so |
+| CTLD shelter | 1 building | The load zone of every open base. See the rules below |
 | FARP trucks | 4: fuel truck, supply truck and 2 light vehicles | Every FARP with an owner at the start of a battle. GJ21 has none while neutral |
 | SA-10 sites | 2 per side | Near Anapa (Krymsk) and near Tbilisi |
 | AWACS | 1 per side | In the air from the start, both about 150 km from the front line as it is at the start of a battle. Nobody can shoot them down. Radio: Blue 305 MHz AM, Red 304 MHz AM |
 
+- **CTLD shelters can be destroyed.** Without its shelter, nobody can load troops or crates at that base. Unloading and building still work. The building stays destroyed after a restart and when the base changes hands. Whoever holds the base can bring it back with a base repair flight (section 10). Both sides get a message, and the load zone's map mark shows it. A new battle starts with all shelters.
 - **Losses last.** A destroyed unit is still gone next Sunday.
 - A base gets a fresh group only when the **other** side takes it. If the old owner takes it back after a contested or neutral spell, nothing new appears.
 - After you capture a FARP, deliver a **FARP Logistics** crate so helicopters can rearm and refuel.
@@ -332,7 +334,7 @@ Each side can buy the same helpers at the same prices with **F10 > Buy Helpers (
 | **Recon flight** | §300 | A Su-24MR flies once over your map mark. Enemy ground groups within 10 km appear on your side's F10 map for 20 minutes. The marks don't follow them |
 | **Tankers** | §800 | A KC-135 (boom) and a KC-135 MPRS (basket) behind your front for 60 minutes. They start in the air near your free spawn or home base. Their track, height, radio and TACAN are on your F10 map |
 | **Weapons resupply** | §1,500 | A C-130, or a CH-47 for a FARP, lands at a base you hold and fills every weapon back up to its starting amount, except long-range missiles |
-| **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units and FARP trucks come back. It also works while the base is contested |
+| **Base repair flight** | §1,000 | A CH-47 lands at a base you hold. Only then do its lost air defences, garrison units, FARP trucks and CTLD shelter come back. It also works while the base is contested |
 | **Reinforcement convoy** | §900 | 1 T-55, 2 BMP-3 and 1 Shilka drive by road from the nearest base to the one you choose. A Tactical Commander can take over |
 | **Artillery battery** | §1,200 | 4 M-109 howitzers at a base you hold, reaching about 21 km. Fire them at a map mark, or a Tactical Commander moves and aims them. An ammo truck refills them |
 | **Capture helicopters** | §1,000 | 2 UH-60 fly 4 soldiers each to a neutral base, one minute apart. One helicopter getting through is enough to take it |
@@ -415,7 +417,7 @@ Buy at **F10 > Support and Upgrades > Buy CTLD Crates**, then pick up at a load 
 
 - **Ground force routes:** Red's light column has reached and taken Batumi. The other routes haven't been confirmed in DCS. A commander may meet a road that vehicles can't use.
 - **Helpers seen working in DCS (v22):** the commander rule, cancelling, prices, recon marks, tankers reaching their track, the drone with its laser, and a capture of GJ21.
-- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, the drone's target marks, new landing places, aircraft disappearing after unloading, AWACS tracks).
+- **Helpers not confirmed yet:** repair, resupply, convoy, the real reach of the howitzers, and the changes since v22 (air starts, moving the drone, deleted marks, the drone's target marks, new landing places, aircraft disappearing after unloading, AWACS tracks, destroyable CTLD shelters).
 - **Contested bases and load zones:** the rules in section 3 come from the scripts and haven't been checked in DCS.
 
 More: [campaign setup](docs/campaign-setup.md) · [kill database](docs/kill-database.md) · [where each price comes from](docs/weapon-price-matches.csv)
